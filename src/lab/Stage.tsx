@@ -13,6 +13,7 @@ import { DvdMenu, type ShowAward, TitleCard, WinnerBubble, WinnerCard, type Winn
 import { type ChatFilters, LONG_AT, Removals, RepeatGuard, badWords, cleanMessage, loadFilters, saveFilters, withoutEmotes } from "@/lab/chatFilter";
 import { ResultsBoard } from "@/lab/StageRunoff";
 import { loadSimulated } from "@/lab/Summary";
+import { DGGER, isEarlierRound, splitEarlierRounds } from "@/lib/dgger";
 import { type Box, type Layout, Movable, defaultLayout, loadLayout, rectStyle, saveLayout } from "@/lab/StageLayout";
 import { type Dancer, type Moves, MOVES, dance, jump, lift, squash, standing } from "@/lab/dance";
 import { SCENES, type Scene, type ShowCommand, ShowControls, type ShowState, popOutControls, useStageChannel } from "@/lab/StageControls";
@@ -151,6 +152,9 @@ const SCENE_WIDTH: Record<Scene, string> = {
   results: "min(860px, 94%)",
   winner: "min(560px, 72%)",
 };
+
+/** DGGer's wildcards and groups in the show, on or off, remembered per browser. */
+const EARLIER_KEY = "lab.stage.earlier";
 
 /** The camera slot's drawn frame and hint, on or off, remembered per browser. */
 const FRAME_KEY = "lab.stage.frame";
@@ -352,7 +356,23 @@ export function Stage({
   const chatRect = layout.chat;
   const floorLeft = chatOpen && chatRect.x <= 0.02 ? chatRect.x + chatRect.w : 0;
   const floorRight = chatOpen && chatRect.x + chatRect.w >= 0.98 && floorLeft === 0 ? chatRect.x : 1;
-  const [show, setShow] = useState<ShowAward[] | null>(null);
+  /** Every award with results; `show` is the ones presented. */
+  const [loaded, setShow] = useState<ShowAward[] | null>(null);
+  /**
+   * DGGer's wildcards and groups in the show, before the final. Off at
+   * first, so DGGer is presented by its final only; remembered per browser.
+   */
+  const [earlier, setEarlierState] = useState(() => {
+    try {
+      return localStorage.getItem(EARLIER_KEY) === "on";
+    } catch {
+      return false;
+    }
+  });
+  const presented = (all: ShowAward[], withEarlier: boolean) => (withEarlier ? all : splitEarlierRounds(all).main);
+  const show = useMemo(() => loaded && presented(loaded, earlier), [loaded, earlier]);
+  /** Whether there are earlier rounds to show or hide: the final has results, and so do they. */
+  const hasEarlier = !!loaded && splitEarlierRounds(loaded).earlier.length > 0;
   /** Real votes, or simulated ones (as on the results preview); simulated while there are none. */
   const [votes, setVotes] = useState<"real" | "simulated" | null>(null);
   useEffect(() => {
@@ -368,7 +388,7 @@ export function Stage({
       .then((s) => {
         if (!live) return;
         setShow(s);
-        setAwardIndex((i) => Math.max(0, Math.min(i, s.length - 1)));
+        setAwardIndex((i) => Math.max(0, Math.min(i, presented(s, earlierNow.current).length - 1)));
         setRun((r) => r + 1);
       })
       .catch(() => live && setShow([]));
@@ -376,6 +396,8 @@ export function Stage({
       live = false;
     };
   }, [votes]);
+  const earlierNow = useRef(earlier);
+  earlierNow.current = earlier;
   const [awardIndex, setAwardIndex] = useState(0);
   const [scene, setScene] = useState<Scene>("title");
   /** Results scene: how many rows to reveal, and a counter to start the board over. */
@@ -1124,6 +1146,26 @@ export function Stage({
     else if (at < 0) goTo(awardIndex - 1, "winner", true);
     else goTo(awardIndex, SCENES[at]!.id, by < 0);
   };
+  /**
+   * Puts DGGer's wildcards and groups in the show or takes them out, staying
+   * on the award on show; one that's taken out gives way to the final's title.
+   */
+  const setEarlier = (on: boolean) => {
+    if (on === earlier) return;
+    setEarlierState(on);
+    try {
+      localStorage.setItem(EARLIER_KEY, on ? "on" : "off");
+    } catch {}
+    if (!loaded || !award) return;
+    const next = presented(loaded, on);
+    const i = next.findIndex((a) => a.id === award.id);
+    if (i >= 0) return setAwardIndex(i);
+    announcing.current = null;
+    closeClip();
+    endCheer();
+    setAwardIndex(Math.max(0, next.findIndex((a) => a.id === DGGER.final)));
+    setScene("title");
+  };
   /** What the controls ask for, from the camera slot or the pop-out window. */
   // Long awards reveal only their top 10 (`boardOf`).
   const rows = award ? boardOf(award).award.results.length : 0;
@@ -1142,6 +1184,7 @@ export function Stage({
       if (clip) setPlaying(clip);
     } else if (c.t === "simple") setSimple(c.on);
     else if (c.t === "breakdown") setBreakdown(c.on);
+    else if (c.t === "earlier") setEarlier(c.on);
     else if (c.t === "announce") {
       if (award && scene === "results") announce(award);
     } else if (c.t === "close") closeClip();
@@ -1177,6 +1220,7 @@ export function Stage({
     simple,
     breakdown,
     showcase: !!award?.showcase,
+    earlier: hasEarlier ? { on: earlier, here: !!award && (award.id === DGGER.final || isEarlierRound(award.id)) } : null,
     simulated: votes === "simulated",
     music: { playing: musicState.playing, muted: musicState.muted, volume: musicState.volume },
     chatOpen,

@@ -47,6 +47,11 @@ export type ShowState = {
   breakdown: boolean;
   /** This award is a showcase (Bonus memes): its title, then its video. */
   showcase: boolean;
+  /**
+   * DGGer's wildcards and groups: null when there are none to show (no final
+   * yet); else whether they're in the show, and whether DGGer is on show now.
+   */
+  earlier: { on: boolean; here: boolean } | null;
   simulated: boolean;
   /** What the header used to give, for full screen: the music (it plays in the big screen's window), the chat, Settings. */
   music: MusicState;
@@ -69,6 +74,8 @@ export type ShowCommand =
   | { t: "announce" }
   | { t: "simple"; on: boolean }
   | { t: "breakdown"; on: boolean }
+  /** DGGer's wildcards and groups in the show (before the final), or only the final. */
+  | { t: "earlier"; on: boolean }
   | { t: "close" }
   /** Play, or mute and unmute, the music; and its volume (0-1). */
   | { t: "music" }
@@ -182,6 +189,13 @@ export function ShowControls({
     </span>
   );
 
+  // On DGGer: its wildcards and groups, in the show before the final or left out.
+  const earlierButton = state.earlier?.here && !state.playing && (
+    <button type="button" className="cozy-btn py-1!" onClick={() => send({ t: "earlier", on: !state.earlier!.on })}>
+      {state.earlier.on ? "Skip the wildcards and groups" : "Show the wildcards and groups"}
+    </button>
+  );
+
   // Simple: where you are, Next, and only what the moment needs.
   if (state.simple) {
     const sceneLabel = SCENES[at]?.label ?? "";
@@ -211,6 +225,7 @@ export function ShowControls({
             {!state.playing && state.scene === "results" && state.runoff && state.breakdown && <RunoffControls runoff={state.runoff} send={send} />}
           </div>
         )}
+        {earlierButton}
         <div className="flex items-center gap-2">
           <button type="button" className="cozy-btn py-1!" onClick={() => send({ t: "step", by: -1 })} disabled={!state.awards.length}>
             ←
@@ -297,6 +312,7 @@ export function ShowControls({
           )}
         </div>
       )}
+      {earlierButton}
       <div className="flex items-center gap-2">
         <button type="button" className="cozy-btn py-1!" onClick={() => send({ t: "step", by: -1 })} disabled={!state.awards.length}>
           ← Back

@@ -5,6 +5,7 @@ import { type Clip, ClipPlayer, nomineeClip } from "@/lab/ClipPlayer";
 import { Emote } from "@/lab/Emote";
 import archive2025 from "@/archive/2025.json";
 import { instantRunoff } from "@/lib/voting";
+import { DGGER, splitEarlierRounds, wentThrough } from "@/lib/dgger";
 
 type Standing = {
   id: string;
@@ -266,11 +267,15 @@ export function Summary({
       frame = 0;
       const atBottom = scrollY + innerHeight >= document.documentElement.scrollHeight - 4;
       let found: string | null = null;
+      let last: string | null = null;
+      // Only awards with a section of their own (DGGer's earlier rounds sit inside the final's).
       for (const a of awards) {
         const el = document.getElementById(`award-${a.id}`);
-        if (el && el.getBoundingClientRect().top <= innerHeight / 3) found = a.id;
+        if (!el) continue;
+        last = a.id;
+        if (el.getBoundingClientRect().top <= innerHeight / 3) found = a.id;
       }
-      setCurrent(atBottom && found ? awards[awards.length - 1]!.id : found);
+      setCurrent(atBottom && found ? last : found);
     };
     const onScroll = () => void (frame ||= requestAnimationFrame(update));
     update();
@@ -286,7 +291,8 @@ export function Summary({
   if (awards === null) return <div className="cozy-panel p-8">Loading…</div>;
   if (awards.length === 0) return <div className="cozy-panel p-8">No results to show.</div>;
   // The awards voted on; then the showcases (Bonus memes), shown last and not counted.
-  const voted = awards.filter((a) => !a.showcase);
+  // DGGer's wildcards and groups go under the final, once it has nominees.
+  const { main: voted, earlier } = splitEarlierRounds(awards.filter((a) => !a.showcase));
   const showcases = awards.filter((a) => a.showcase);
 
   const decided = voted.map((a) => ({ a, m: margin(a) })).filter((x) => x.m !== null) as { a: AwardResult; m: NonNullable<ReturnType<typeof margin>> }[];
@@ -382,7 +388,7 @@ export function Summary({
         </section>
 
         {voted.map((a) => (
-          <AwardSection key={a.id} award={a} onWatch={setWatching} />
+          <AwardSection key={a.id} award={a} onWatch={setWatching} earlier={a.id === DGGER.final ? earlier : undefined} />
         ))}
         {showcases.map((a) => (
           <ShowcaseSection key={a.id} award={a} onWatch={setWatching} />
@@ -477,7 +483,7 @@ function ShowcaseSection({ award, onWatch }: { award: AwardResult; onWatch: (cli
   );
 }
 
-function AwardSection({ award, onWatch }: { award: AwardResult; onWatch: (clip: Clip) => void }) {
+function AwardSection({ award, onWatch, earlier }: { award: AwardResult; onWatch: (clip: Clip) => void; earlier?: AwardResult[] }) {
   const el = useRef<HTMLElement>(null);
   const [seen, setSeen] = useState(false);
   useEffect(() => {
@@ -619,7 +625,61 @@ function AwardSection({ award, onWatch }: { award: AwardResult; onWatch: (clip: 
       </ol>
 
       {award.ranked && award.rounds && award.rounds.length > 0 && <Runoff award={award} />}
+      {earlier && earlier.length > 0 && <EarlierRounds final={award} earlier={earlier} />}
     </section>
+  );
+}
+
+/** Rows shown for an earlier round at most (the wildcards have about 67). */
+const EARLIER_MAX = 10;
+
+/**
+ * DGGer's wildcards and groups, under the final, closed at first: each
+ * round's standings in short, with who went through to the next round.
+ */
+function EarlierRounds({ final, earlier }: { final: AwardResult; earlier: AwardResult[] }) {
+  const all = [...earlier, final].map((a) => ({ id: a.id, nominees: a.standings.map((s) => s.id) }));
+  return (
+    <details className="rounded-2xl border-2 p-4" style={{ borderColor: "var(--panel-border)" }}>
+      <summary className="cursor-pointer font-black">The road to the final: the wildcards and the groups</summary>
+      <div className="mt-3 grid gap-4 md:grid-cols-2">
+        {earlier.map((a) => {
+          const through = wentThrough(a, all);
+          const shown = a.standings.slice(0, EARLIER_MAX);
+          const more = a.standings.length - shown.length;
+          const runoff = a.ranked && a.rounds && a.rounds.length > 1 ? a.rounds.length : 0;
+          return (
+            <div key={a.id} className="space-y-1.5 rounded-2xl p-3" style={{ background: "var(--cream)" }}>
+              <h3 className="flex flex-wrap items-center gap-2 font-black">
+                {a.title}
+                {a.total !== null && <span className="cozy-chip">{a.points ? ballots(a.total) : votes(a.total)}</span>}
+              </h3>
+              <ol className="space-y-0.5">
+                {shown.map((s, i) => (
+                  <li key={s.id} className="grid grid-cols-[1.5rem_1fr_auto] items-center gap-2 text-sm">
+                    <span className="hand text-right text-base font-bold" style={{ color: "var(--muted)" }}>
+                      {i + 1}
+                    </span>
+                    <span className="flex min-w-0 items-center gap-1.5 font-bold">
+                      <span className="truncate">{s.title}</span>
+                      {through.has(s.id) && <span className="cozy-chip coral shrink-0">Through</span>}
+                    </span>
+                    <span className="hand text-right text-base font-bold tabular-nums">
+                      {a.points ? pointsText(s.points ?? 0) : s.count === null ? `${s.percentage}%` : `${s.count.toLocaleString()} · ${s.percentage}%`}
+                    </span>
+                  </li>
+                ))}
+              </ol>
+              {(more > 0 || runoff > 0) && (
+                <p className="text-xs font-semibold" style={{ color: "var(--muted)" }}>
+                  {[more > 0 ? `And ${more} more.` : "", runoff ? `First choices shown; decided over ${runoff} runoff rounds.` : ""].filter(Boolean).join(" ")}
+                </p>
+              )}
+            </div>
+          );
+        })}
+      </div>
+    </details>
   );
 }
 

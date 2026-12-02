@@ -13,3 +13,28 @@ export const DGGER = {
 
 /** An award whose nominees are chatters, so the vote can show their destiny.gg profile. */
 export const isChatterAward = (id: string) => id === DGGER.wildcards || id === DGGER.final || DGGER.groups.includes(id);
+
+/** A round before the final: the wildcards or a group. The results show these under the final. */
+export const isEarlierRound = (id: string) => id === DGGER.wildcards || DGGER.groups.includes(id);
+
+/** Where an earlier round's nominees go through to: the wildcards to the groups, a group to the final. */
+export const nextRoundOf = (id: string): string[] =>
+  id === DGGER.wildcards ? DGGER.groups : DGGER.groups.includes(id) ? [DGGER.final] : [];
+
+/**
+ * Who went through from `award`: its nominees found in the next round.
+ * Advancing copies a nominee with the same id (src/server/advance.ts).
+ */
+export function wentThrough(award: { id: string }, all: { id: string; nominees: string[] }[]): Set<string> {
+  return new Set(all.filter((a) => nextRoundOf(award.id).includes(a.id)).flatMap((a) => a.nominees));
+}
+
+/**
+ * The awards as the results show them: DGGer's earlier rounds come out of
+ * the list and go under the final, once the final is in it. Without the
+ * final (before the groups advance), everything stays as it is.
+ */
+export function splitEarlierRounds<T extends { id: string }>(awards: T[]): { main: T[]; earlier: T[] } {
+  if (!awards.some((a) => a.id === DGGER.final)) return { main: awards, earlier: [] };
+  return { main: awards.filter((a) => !isEarlierRound(a.id)), earlier: awards.filter((a) => isEarlierRound(a.id)) };
+}
