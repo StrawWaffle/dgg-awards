@@ -22,11 +22,19 @@ export const nextRoundOf = (id: string): string[] =>
   id === DGGER.wildcards ? DGGER.groups : DGGER.groups.includes(id) ? [DGGER.final] : [];
 
 /**
- * Who went through from `award`: its nominees found in the next round.
- * Advancing copies a nominee with the same id (src/server/advance.ts).
+ * Who advanced from `award`, and to which award: its nominees found in the
+ * next round. Advancing copies a nominee with the same id (src/server/advance.ts).
  */
-export function wentThrough(award: { id: string }, all: { id: string; nominees: string[] }[]): Set<string> {
-  return new Set(all.filter((a) => nextRoundOf(award.id).includes(a.id)).flatMap((a) => a.nominees));
+export function advancedTo(award: { id: string }, all: { id: string; nominees: string[] }[]): Map<string, string> {
+  const to = new Map<string, string>();
+  for (const a of all) if (nextRoundOf(award.id).includes(a.id)) for (const n of a.nominees) to.set(n, a.id);
+  return to;
+}
+
+/** A short name for where a chatter advanced to: "Group C", or "the final". */
+export function roundLabel(id: string) {
+  const g = DGGER.groups.indexOf(id);
+  return g >= 0 ? `Group ${"ABCDE"[g]}` : id === DGGER.final ? "the final" : id;
 }
 
 /**

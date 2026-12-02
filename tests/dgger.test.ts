@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { DGGER, isEarlierRound, nextRoundOf, splitEarlierRounds, wentThrough } from "@/lib/dgger";
+import { DGGER, advancedTo, isEarlierRound, nextRoundOf, roundLabel, splitEarlierRounds } from "@/lib/dgger";
 
 const [a, b] = DGGER.groups as [string, string];
 const ids = (xs: { id: string }[]) => xs.map((x) => x.id);
@@ -27,15 +27,25 @@ describe("rounds", () => {
     expect(nextRoundOf(a)).toEqual([DGGER.final]);
     expect(nextRoundOf(DGGER.final)).toEqual([]);
   });
-  test("through: found in the next round", () => {
+  test("who advanced, and to which award: found in the next round", () => {
     const all = [
       { id: DGGER.wildcards, nominees: ["w1", "w2", "w3"] },
       { id: a, nominees: ["w1", "x", "y"] },
       { id: b, nominees: ["w3", "z"] },
       { id: DGGER.final, nominees: ["x", "z"] },
     ];
-    expect([...wentThrough({ id: DGGER.wildcards }, all)].sort()).toEqual(["w1", "w3", "x", "y", "z"].sort());
-    expect([...wentThrough({ id: a }, all)].sort()).toEqual(["x", "z"]);
-    expect(wentThrough({ id: DGGER.final }, all).size).toBe(0);
+    const fromWild = advancedTo({ id: DGGER.wildcards }, all);
+    expect(fromWild.get("w1")).toBe(a);
+    expect(fromWild.get("w3")).toBe(b);
+    expect(fromWild.has("w2")).toBe(false);
+    expect([...advancedTo({ id: a }, all)]).toEqual([
+      ["x", DGGER.final],
+      ["z", DGGER.final],
+    ]);
+    expect(advancedTo({ id: DGGER.final }, all).size).toBe(0);
+  });
+  test("where they went, in short", () => {
+    expect(roundLabel(DGGER.groups[2]!)).toBe("Group C");
+    expect(roundLabel(DGGER.final)).toBe("the final");
   });
 });

@@ -5,7 +5,7 @@ import { type Clip, ClipPlayer, nomineeClip } from "@/lab/ClipPlayer";
 import { Emote } from "@/lab/Emote";
 import archive2025 from "@/archive/2025.json";
 import { instantRunoff } from "@/lib/voting";
-import { DGGER, splitEarlierRounds, wentThrough } from "@/lib/dgger";
+import { DGGER, advancedTo, roundLabel, splitEarlierRounds } from "@/lib/dgger";
 
 type Standing = {
   id: string;
@@ -635,7 +635,8 @@ const EARLIER_MAX = 10;
 
 /**
  * DGGer's wildcards and groups, under the final, closed at first: each
- * round's standings in short, with who went through to the next round.
+ * round's standings in short, with who advanced and where to ("To Group C",
+ * "To the final").
  */
 function EarlierRounds({ final, earlier }: { final: AwardResult; earlier: AwardResult[] }) {
   const all = [...earlier, final].map((a) => ({ id: a.id, nominees: a.standings.map((s) => s.id) }));
@@ -644,7 +645,7 @@ function EarlierRounds({ final, earlier }: { final: AwardResult; earlier: AwardR
       <summary className="cursor-pointer font-black">The road to the final: the wildcards and the groups</summary>
       <div className="mt-3 grid gap-4 md:grid-cols-2">
         {earlier.map((a) => {
-          const through = wentThrough(a, all);
+          const to = advancedTo(a, all);
           const shown = a.standings.slice(0, EARLIER_MAX);
           const more = a.standings.length - shown.length;
           const runoff = a.ranked && a.rounds && a.rounds.length > 1 ? a.rounds.length : 0;
@@ -662,7 +663,7 @@ function EarlierRounds({ final, earlier }: { final: AwardResult; earlier: AwardR
                     </span>
                     <span className="flex min-w-0 items-center gap-1.5 font-bold">
                       <span className="truncate">{s.title}</span>
-                      {through.has(s.id) && <span className="cozy-chip coral shrink-0">Through</span>}
+                      {to.has(s.id) && <span className="cozy-chip coral shrink-0">To {roundLabel(to.get(s.id)!)}</span>}
                     </span>
                     <span className="hand text-right text-base font-bold tabular-nums">
                       {a.points ? pointsText(s.points ?? 0) : s.count === null ? `${s.percentage}%` : `${s.count.toLocaleString()} · ${s.percentage}%`}
