@@ -1,5 +1,6 @@
 import { Fragment, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { updateReady } from "@/lib/version";
+import { fetchRetry } from "@/lib/retry";
 import { type Round, firstOpening, roundNow } from "@/lib/rounds";
 import { ChatBubbleIcon } from "@radix-ui/react-icons";
 import archive2025 from "@/archive/2025.json";
@@ -151,9 +152,20 @@ export function Site() {
     const hash = location.hash.slice(1);
     return labViews.some((v) => v.id === hash) ? (hash as LabView) : "stage";
   });
-  /** The big screen in full screen: no header (src/lab/Stage.tsx). Not remembered: it starts off. */
-  const [stageFull, setStageFull] = useState(false);
+  /**
+   * The big screen in full screen: no header (src/lab/Stage.tsx). Not
+   * remembered: it starts off, unless the address says `bare=1` (an OBS
+   * source; Stage.tsx lists the other settings an address can carry).
+   */
+  const [stageFull, setStageFull] = useState(() => new URLSearchParams(location.search).get("bare") === "1");
   const [chatOpen, setChatOpen] = useState(() => {
+    const asked = new URLSearchParams(location.search).get("chat");
+    if (asked === "on" || asked === "off") {
+      try {
+        localStorage.setItem("lab.chat", asked);
+      } catch {}
+      return asked === "on";
+    }
     try {
       return localStorage.getItem("lab.chat") !== "off";
     } catch {
@@ -162,11 +174,13 @@ export function Site() {
   });
 
   useEffect(() => {
-    fetch("/api/config")
+    // A dropped connection or a 5xx (a deploy restarting the server) is tried
+    // again for about a minute before the page carries on without.
+    fetchRetry("/api/config", undefined, { tries: 7 })
       .then((r) => r.json())
       .then(setConfig)
       .catch(() => setConfig({}));
-    fetch("/api/me")
+    fetchRetry("/api/me", undefined, { tries: 7 })
       .then((r) => (r.ok ? r.json() : null))
       .then(setMe)
       .catch(() => setMe(null));

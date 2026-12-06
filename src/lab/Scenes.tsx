@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { PlayIcon } from "@radix-ui/react-icons";
 import { type Clip, nomineeClip } from "@/lab/ClipPlayer";
 import { ChatText, Emote } from "@/lab/Emote";
+import { RetryImg } from "@/lab/RetryImg";
 import { type Award, amountLabel, decidedByRunoff, shareOf } from "@/lab/Results";
 
 export type Nominee = {
@@ -41,7 +42,11 @@ export async function loadShow(results: Award[]): Promise<ShowAward[]> {
 }
 
 async function loadAwards(results: Award[]): Promise<ShowAward[]> {
-  const data = await fetch("/api/admin/nominees").then((r) => (r.ok ? r.json() : []));
+  // A failed answer throws (the big screen tries again) rather than showing awards without pictures or clips.
+  const data = await fetch("/api/admin/nominees").then((r) => {
+    if (!r.ok) throw new Error(`nominees: ${r.status}`);
+    return r.json();
+  });
   const categories: any[] = Array.isArray(data) ? data : [];
   return results.map((award) => {
     const category = categories.find((c) => c.id === award.id);
@@ -68,13 +73,14 @@ const isEmoteAward = (award: { id: string }) => award.id === "emote";
 
 /** The nominee's picture, or its emote while there's none. */
 function Picture({ nominee, size }: { nominee: Nominee; size: number }) {
-  if (nominee.image) return <img src={nominee.image} alt="" className="h-full w-full object-cover" />;
-  if (!nominee.emote) return null;
-  return (
+  // A picture that won't load gives way to the emote too.
+  const emote = nominee.emote ? (
     <span className="flex h-full w-full items-center justify-center" style={{ background: "var(--cream)" }}>
       <Emote name={nominee.emote} size={size} />
     </span>
-  );
+  ) : null;
+  if (nominee.image) return <RetryImg src={nominee.image} alt="" className="h-full w-full object-cover" fallback={emote} />;
+  return emote;
 }
 
 /** Scene one: the award's name, big, while the chatters roam. */
@@ -162,7 +168,11 @@ export function DvdMenu({ award, onPlay, keys }: { award: ShowAward; onPlay: (cl
           {award.nominees.map((nominee) => (
             <li key={nominee.id} className="flex min-w-0 items-center gap-2 font-extrabold leading-tight">
               <span className="flex h-7 w-9 shrink-0 items-center justify-center overflow-hidden rounded-md">
-                {nominee.image ? <img src={nominee.image} alt="" className="h-full w-full object-cover" /> : nominee.emote && <Emote name={nominee.emote} size={0.55} title="" />}
+                {nominee.image ? (
+                  <RetryImg src={nominee.image} alt="" className="h-full w-full object-cover" fallback={nominee.emote && <Emote name={nominee.emote} size={0.55} title="" />} />
+                ) : (
+                  nominee.emote && <Emote name={nominee.emote} size={0.55} title="" />
+                )}
               </span>
               <span className="truncate">{nominee.title}</span>
             </li>

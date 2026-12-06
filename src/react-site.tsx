@@ -6,9 +6,11 @@ import { StageRemote } from "@/lab/StageControls";
 import { Site } from "@/site/Site";
 import { reportClientErrors } from "@/lib/clientErrors";
 import { watchVersion } from "@/lib/version";
+import { keepEmoteSheet } from "@/lib/emoteSheet";
 
 reportClientErrors();
 watchVersion();
+keepEmoteSheet();
 
 function start() {
   createRoot(document.querySelector("body")!).render(

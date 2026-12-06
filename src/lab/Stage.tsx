@@ -14,7 +14,8 @@ import { type ChatFilters, LONG_AT, Removals, RepeatGuard, badWords, cleanMessag
 import { ResultsBoard } from "@/lab/StageRunoff";
 import { loadSimulated } from "@/lab/Summary";
 import { DGGER, isEarlierRound, splitEarlierRounds } from "@/lib/dgger";
-import { updateReady } from "@/lib/version";
+import { pageVersion, updateReady } from "@/lib/version";
+import { retry } from "@/lib/retry";
 import { type Box, type Layout, Movable, defaultLayout, loadLayout, rectStyle, saveLayout } from "@/lab/StageLayout";
 import { type Dancer, type Moves, MOVES, dance, jump, lift, squash, standing } from "@/lab/dance";
 import { SCENES, type Scene, type ShowCommand, ShowControls, type ShowState, popOutControls, useStageChannel } from "@/lab/StageControls";
@@ -160,6 +161,7 @@ const EARLIER_KEY = "lab.stage.earlier";
 /** The camera slot's drawn frame and hint, on or off, remembered per browser. */
 const FRAME_KEY = "lab.stage.frame";
 function loadFrame() {
+  if (URL_SETTINGS.frame !== null) return URL_SETTINGS.frame;
   try {
     return localStorage.getItem(FRAME_KEY) !== "off";
   } catch {
@@ -219,7 +221,30 @@ function PlatformMark({ platform }: { platform?: string }) {
 type Feed = "sim" | "replay" | "omnichat" | "dgg" | "gum";
 const FEEDS: Feed[] = ["sim", "replay", "omnichat", "dgg", "gum"];
 const FEED_KEY = "lab.stage.feed";
+
+/**
+ * Settings from the address, so an OBS browser source (which keeps its own
+ * storage) is set up by its URL alone, e.g. /preview/lab?bare=1&chat=off&feed=omnichat#stage
+ *   feed=omnichat|dgg|sim|replay|gum   votes=real|simulated   simple=on|off   frame=on|off
+ *   bare=1 (no site header) and chat=on|off (the chat column) are read in Site.tsx.
+ * Read as the page loads, before Site.tsx tidies the address, and kept as if picked by hand.
+ */
+const ADDRESS = new URLSearchParams(typeof location === "undefined" ? "" : location.search);
+const onOff = (key: string) => (ADDRESS.get(key) === "on" ? true : ADDRESS.get(key) === "off" ? false : null);
+const URL_SETTINGS = {
+  feed: FEEDS.find((f) => f === ADDRESS.get("feed")) ?? null,
+  votes: (["real", "simulated"] as const).find((v) => v === ADDRESS.get("votes")) ?? null,
+  simple: onOff("simple"),
+  frame: onOff("frame"),
+};
+
 function loadFeed(): Feed {
+  if (URL_SETTINGS.feed) {
+    try {
+      localStorage.setItem(FEED_KEY, URL_SETTINGS.feed);
+    } catch {}
+    return URL_SETTINGS.feed;
+  }
   try {
     const v = localStorage.getItem(FEED_KEY) as Feed | null;
     return v && FEEDS.includes(v) ? v : "omnichat";
@@ -414,24 +439,35 @@ export function Stage({
   const [votes, setVotes] = useState<"real" | "simulated" | null>(null);
   /** Where the show was before this page loaded (cleared once it's back there). */
   const resume = useRef(loadPosition());
+  /** Why the awards aren't on yet, while loading them keeps failing. */
+  const [loadNote, setLoadNote] = useState<string | null>(null);
+  const tryingAgain = (ms: number) => setLoadNote(`Couldn't load the awards. Trying again in ${Math.round(ms / 1000)} s…`);
   useEffect(() => {
+    const asked = URL_SETTINGS.votes;
+    if (asked) return setVotes(asked);
     if (resume.current) return setVotes(resume.current.votes);
-    loadResults()
-      .then((real) => setVotes(real.some((a) => a.total > 0) ? "real" : "simulated"))
-      .catch(() => setVotes("simulated"));
+    // Real or simulated by whether anyone has voted. A failed answer is tried
+    // again: taking it for "no votes" would put simulated results on stream.
+    let live = true;
+    retry(loadResults, { stop: () => !live, onWait: (ms) => live && tryingAgain(ms) })
+      .then((real) => live && setVotes(real.some((a) => a.total > 0) ? "real" : "simulated"))
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
   }, []);
   useEffect(() => {
     if (!votes) return;
     let live = true;
-    (votes === "real" ? loadResults() : simulatedResults())
-      .then(loadShow)
+    retry(() => (votes === "real" ? loadResults() : simulatedResults()).then(loadShow), { stop: () => !live, onWait: (ms) => live && tryingAgain(ms) })
       .then((s) => {
         if (!live) return;
+        setLoadNote(null);
         setShow(s);
         setAwardIndex((i) => Math.max(0, Math.min(i, presented(s, earlierNow.current).length - 1)));
         setRun((r) => r + 1);
       })
-      .catch(() => live && setShow([]));
+      .catch(() => {});
     return () => {
       live = false;
     };
@@ -448,6 +484,12 @@ export function Stage({
   const [instant, setInstant] = useState(false);
   /** Simple controls (StageControls): the reveal and the runoff play by themselves. Remembered per browser; on at first. */
   const [simple, setSimpleState] = useState(() => {
+    if (URL_SETTINGS.simple !== null) {
+      try {
+        localStorage.setItem("lab.stage.simple", URL_SETTINGS.simple ? "on" : "off");
+      } catch {}
+      return URL_SETTINGS.simple;
+    }
     try {
       return localStorage.getItem("lab.stage.simple") !== "off";
     } catch {
@@ -509,6 +551,8 @@ export function Stage({
     if (fly) {
       hat = document.createElement("img");
       hat.src = "/Media/propeller-hat.gif";
+      // A failed load is tried once more, a few seconds later.
+      hat.addEventListener("error", () => setTimeout(() => hat && (hat.src = "/Media/propeller-hat.gif?retry=1"), 3000), { once: true });
       hat.alt = "";
       hat.className = "relative z-10 -mb-1.5 block h-[15px] w-[32px] max-w-none";
       hat.style.imageRendering = "pixelated";
@@ -1309,6 +1353,33 @@ export function Stage({
     settingsOpen,
   };
   const poppedOut = useStageChannel(showState, runCommand);
+  // stats() in the browser's console (or OBS's, through its remote debugging):
+  // where the show is and how the page is doing, for checking it live.
+  const statsNow = useRef<() => object>(() => ({}));
+  statsNow.current = () => ({
+    build: pageVersion(),
+    newerBuildWaiting: updateReady(),
+    award: award ? `${awardIndex + 1} of ${show?.length}: ${award.title} (${award.id})` : null,
+    scene,
+    revealed: scene === "results" ? `${Math.min(target, rows)} of ${rows}` : null,
+    runoffRound,
+    votes,
+    feed,
+    chat: status.connected ? "connected" : `not connected${status.note ? `: ${status.note}` : ""}`,
+    ...stats,
+    clip: playing ? "playing" : null,
+    music: musicState.playing ? "playing" : "off",
+    full,
+    simple,
+    loading: loadNote,
+  });
+  useEffect(() => {
+    const w = window as unknown as { stats?: () => object };
+    w.stats = () => statsNow.current();
+    return () => {
+      delete w.stats;
+    };
+  }, []);
   const popup = useRef<Window | null>(null);
   // The Settings menu sits in the lab's header row (Site.tsx's #lab-tools).
   const [toolsEl, setToolsEl] = useState<HTMLElement | null>(null);
@@ -1614,6 +1685,11 @@ export function Stage({
       )}
       {/* The scene, lowered in; out of sight while a clip plays over it. */}
       <Movable box="show" rect={layout.show} arranging={arranging} frame={screen} onChange={moveBox("show")} className="pointer-events-none z-[150]">
+        {!show && loadNote && (
+          <div className="flex justify-center">
+            <span className="cozy-panel inline-block px-6 py-4 font-bold">{loadNote}</span>
+          </div>
+        )}
         {show && show.length === 0 && (
           <div className="flex justify-center">
             <span className="cozy-panel inline-block px-6 py-4 font-bold">No awards to present.</span>

@@ -53,8 +53,12 @@ export const decidedByRunoff = (award: Award) => Boolean(award.ranked && award.r
 
 /** Every award's results, from the admin preview (so it works before voting closes). */
 export function loadResults(): Promise<Award[]> {
+  // A failed answer throws (the big screen tries again) rather than reading as "no votes yet".
   return fetch("/api/vote/results?preview=1")
-    .then((r) => (r.ok ? r.json() : []))
+    .then((r) => {
+      if (!r.ok) throw new Error(`results: ${r.status}`);
+      return r.json();
+    })
     .then((data: any[]) =>
       data.map((c) => ({
         id: c.categoryId,

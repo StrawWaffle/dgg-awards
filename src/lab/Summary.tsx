@@ -3,6 +3,7 @@ import { PlayIcon } from "@radix-ui/react-icons";
 import { Dialog } from "radix-ui";
 import { type Clip, ClipPlayer, nomineeClip } from "@/lab/ClipPlayer";
 import { Emote } from "@/lab/Emote";
+import { RetryImg } from "@/lab/RetryImg";
 import archive2025 from "@/archive/2025.json";
 import { instantRunoff } from "@/lib/voting";
 import { DGGER, advancedTo, roundLabel, splitEarlierRounds } from "@/lib/dgger";
@@ -534,7 +535,7 @@ function AwardSection({ award, onWatch, earlier }: { award: AwardResult; onWatch
       {winner && (
         <div className="flex flex-wrap items-center gap-5 rounded-[20px] border-2 p-3" style={{ background: "var(--highlight)", borderColor: "var(--panel-border)" }}>
           {winner.image ? (
-            <img src={winner.image} alt="" className="aspect-video w-56 rounded-[14px] object-cover" loading="lazy" />
+            <RetryImg src={winner.image} alt="" className="aspect-video w-56 rounded-[14px] object-cover" loading="lazy" />
           ) : (
             winner.emote && (
               <span className="flex aspect-video w-56 items-center justify-center rounded-[14px]" style={{ background: "var(--cream)" }}>
@@ -583,7 +584,7 @@ function AwardSection({ award, onWatch, earlier }: { award: AwardResult; onWatch
             </span>
             <span className="block h-7 w-11 overflow-hidden rounded-md" style={{ background: "var(--panel-border)" }}>
               {s.image ? (
-                <img src={s.image} alt="" className="h-full w-full object-cover" loading="lazy" />
+                <RetryImg src={s.image} alt="" className="h-full w-full object-cover" loading="lazy" />
               ) : (
                 s.emote && (
                   <span className="flex h-full w-full items-center justify-center" style={{ background: "var(--cream)" }}>

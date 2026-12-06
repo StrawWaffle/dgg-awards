@@ -4,6 +4,7 @@ import { annotate } from "rough-notation";
 import { originOf, useBursts } from "@/lab/Bursts";
 import { type Clip, ClipPlayer, nomineeClip } from "@/lab/ClipPlayer";
 import { Emote } from "@/lab/Emote";
+import { RetryImg } from "@/lab/RetryImg";
 import { cssVar } from "@/lab/sketch";
 import { type Chatter, Final, MatchCard, TopTen } from "@/lab/RankChatters";
 import { isChatterAward } from "@/lib/dgger";
@@ -735,7 +736,7 @@ function NomineeCard({
     <>
       <div className="relative aspect-[4/3] overflow-hidden rounded-[14px]" style={{ background: "var(--panel-border)" }}>
         {n.image ? (
-          <img src={n.image} alt="" className="h-full w-full object-cover" loading="lazy" />
+          <RetryImg src={n.image} alt="" className="h-full w-full object-cover" loading="lazy" />
         ) : (
           n.emote && (
             <span className="flex h-full w-full items-center justify-center" style={{ background: "var(--cream)" }}>
