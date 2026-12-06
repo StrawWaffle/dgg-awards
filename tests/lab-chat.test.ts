@@ -74,6 +74,18 @@ describe("chat aggregator", () => {
     expect(s.events).toEqual([{ nick: "sub", emote: "PEPE", flair: "flair13" }]);
   });
 
+  test("shows Anything Else?'s subscribers in destiny.gg's tier colours (tier 5: the rainbow)", () => {
+    const agg = new ChatAggregator(catalogue);
+    agg.ingest(msg("ae5", "PEPE", { features: ["flair33"] }));
+    agg.ingest(msg("ae1", "YEE", { features: ["flair32"] }));
+    agg.ingest(msg("dgg5", "Klappa", { features: ["subscriber", "flair42"] }));
+    expect(agg.flush().events.map((e) => [e.nick, e.flair])).toEqual([
+      ["ae5", "flair42"],
+      ["ae1", "flair13"],
+      ["dgg5", "flair42"],
+    ]);
+  });
+
   test("counts combos as chat does: the same single emote, message after message", () => {
     const agg = new ChatAggregator(catalogue);
     for (const nick of ["a", "b", "c"]) agg.ingest(msg(nick, "Klappa"));

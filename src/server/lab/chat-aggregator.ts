@@ -79,6 +79,8 @@ export const VERIFIED_FLAIRS = ["flair20", "flair2", "flair12", "moderator", "ad
 const BOT_FLAIRS = new Set(["bot", "flair11"]);
 /** Which flair a name shows in, for the stage's name colour. The first held wins. */
 const SHOWN_FLAIRS = ["admin", "moderator", "flair12", "flair20", "flair2", "flair42", "flair8", "flair3", "flair1", "flair13", "subscriber"];
+/** Anything Else?'s subscriber flairs, shown as destiny.gg's own tiers (the same colours in flairs.json). */
+const SAME_AS: Record<string, string> = { flair33: "flair42", flair26: "flair8", flair24: "flair3", flair22: "flair1", flair32: "flair13" };
 
 type Message = { nick?: unknown; data?: unknown; features?: unknown; subscription?: { tier?: unknown } | null };
 
@@ -316,7 +318,8 @@ export class ChatAggregator {
       (found ??= {})[word] = emote;
       if (seq.length < 8) seq.push(emote);
     }
-    const flair = SHOWN_FLAIRS.find((f) => features.includes(f)) ?? null;
+    const held = features.map((f) => SAME_AS[f] ?? f);
+    const flair = SHOWN_FLAIRS.find((f) => held.includes(f)) ?? null;
     const extra = { ...from, ...(found ? { emotes: found } : {}), ...(line.id ? { id: line.id } : {}) };
 
     // Their last few messages, for when they win.

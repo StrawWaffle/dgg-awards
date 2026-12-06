@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { ChatText, Emote, EmoteRow, addEmotePictures, emoteElement, paintEmotes } from "@/lab/Emote";
+import { ChatText, Emote, EmoteRow, addEmotePictures, emoteElement, isBoxy, onBoxy, paintEmotes } from "@/lab/Emote";
 import { type Clip, ClipPlayer } from "@/lab/ClipPlayer";
 import { Sketch } from "@/lab/sketch";
 import { type FeedHandle, type FeedStatus, liveFeed, replayFeed, simulatedFeed } from "@/lab/chatFeed";
@@ -137,7 +137,8 @@ function loadCast(): Cast {
 const HATTED = new Set(["Cucked"]);
 
 function setEmote(npc: Npc, emote: string) {
-  if (npc.emote === emote) return;
+  // A boxy picture emote (src/lab/Emote.tsx) isn't worn: they keep the one they have.
+  if (npc.emote === emote || isBoxy(emote)) return;
   npc.emote = emote;
   npc.w = 0;
   paintEmotes(npc.wrap, emote);
@@ -354,6 +355,21 @@ export function Stage({
   const roster = useRef(new Map<string, { at: number; emote: string | null; flair: string | null; platform?: string }>());
   /** What chat is spamming most: for someone who hasn't sent an emote. */
   const chatEmote = useRef("PEPE");
+  /** What a chatter wears in place of a boxy picture emote: chat's top emote, or PEPE. */
+  const safeEmote = () => (isBoxy(chatEmote.current) ? "PEPE" : chatEmote.current);
+  // A picture found to be boxy after someone put it on: they change to a safe one.
+  useEffect(
+    () =>
+      onBoxy((name) => {
+        for (const npc of npcs.current.values()) {
+          if (!npc.emote.split(" ").includes(name)) continue;
+          if (npc.restore && isBoxy(npc.restore)) npc.restore = safeEmote();
+          if (npc.beforeClip && isBoxy(npc.beforeClip)) npc.beforeClip = safeEmote();
+          setEmote(npc, safeEmote());
+        }
+      }),
+    [],
+  );
   const [status, setStatus] = useState<FeedStatus>({ connected: false, note: "" });
   const [stats, setStats] = useState({ fps: 0, npcs: 0, perSecond: 0, emoteOnly: 0, ingestMs: 0, chatting: 0 });
   const [winner, setWinner] = useState<string | null>(null);
@@ -528,7 +544,8 @@ export function Stage({
   /** The chat line of the combo still running, to count it up in place. */
   const liveCombo = useRef<{ id: number; emote: string } | null>(null);
 
-  const spawn = useCallback((nick: string, emote: string, flair: string | null, platform?: string) => {
+  const spawn = useCallback((nick: string, asked: string, flair: string | null, platform?: string) => {
+    const emote = isBoxy(asked) ? safeEmote() : asked;
     const box = floor.current!;
     const el = document.createElement("div");
     el.className = "absolute left-0 top-0 flex flex-col items-center will-change-transform";
@@ -536,7 +553,9 @@ export function Stage({
     // Floats above the character, so showing it doesn't move the emote.
     bubble.className = "cozy-panel pointer-events-none absolute bottom-full left-1/2 mb-1 hidden w-max max-w-52 -translate-x-1/2 px-3 py-1.5 text-xs font-bold";
     const label = document.createElement("span");
-    label.className = `${nickClass(flair)} mb-0.5 whitespace-nowrap rounded-full px-1.5 text-[11px]`;
+    // The name in its own span: a tier-5 name is a rainbow drawn through the
+    // letters (lab.css), which the label's own background would cover.
+    label.className = "nick mb-0.5 whitespace-nowrap rounded-full px-1.5 text-[11px]";
     label.style.background = "color-mix(in oklab, var(--panel) 75%, transparent)";
     if (platform) {
       const mark = document.createElement("span");
@@ -544,7 +563,10 @@ export function Stage({
       mark.textContent = PLATFORM_MARK[platform] ?? platform.slice(0, 2).toUpperCase();
       label.append(mark);
     }
-    label.append(nick);
+    const name = document.createElement("span");
+    name.className = nickClass(flair);
+    name.textContent = nick;
+    label.append(name);
     const { wrap } = emoteElement(emote);
     // Some fly, under a propeller hat on their head.
     const fly = Math.random() < settings.current.flyShare;

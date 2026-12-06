@@ -18,6 +18,11 @@ const drawn = () => {
 };
 
 export function keepEmoteSheet() {
+  // Our own rules that keep destiny.gg's emotes looping (src/lib/emoteLoops.ts).
+  const loops = document.createElement("link");
+  loops.rel = "stylesheet";
+  loops.href = "/api/emote-loops.css";
+  document.head.append(loops);
   let link = document.querySelector<HTMLLinkElement>('link[rel="stylesheet"][href*="emotes.css"]');
   if (!link) return;
   const base = link.href.replace(/[?&]retry=\d+$/, "");

@@ -3,6 +3,7 @@ import { getConfig } from "@/lib/data/driver";
 import { rejectInvalid, zValidator } from "@/server/middleware";
 import { clientError } from "@/server/schemas";
 import { BUILD } from "@/server/version";
+import { emoteLoopSheet } from "@/server/lab/emote-loops";
 
 /** At most this many reports a minute from everyone together, so a broken page can't flood the log. */
 const PER_MINUTE = 60;
@@ -16,6 +17,13 @@ export const clientRoutes = new Hono()
   .get("/api/version", (c) => {
     c.header("Cache-Control", "no-store");
     return c.json({ version: BUILD }, 200);
+  })
+
+  // destiny.gg's emotes, looping for good on our pages (src/lib/emoteLoops.ts).
+  .get("/api/emote-loops.css", (c) => {
+    c.header("Content-Type", "text/css; charset=utf-8");
+    c.header("Cache-Control", "public, max-age=600");
+    return c.body(emoteLoopSheet(), 200);
   })
 
   // A page's uncaught error, from the visitor's browser (src/lib/clientErrors.ts),

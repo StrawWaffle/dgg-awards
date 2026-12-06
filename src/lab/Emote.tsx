@@ -1,8 +1,15 @@
 import { type CSSProperties, useEffect, useRef } from "react";
+import { PLAY_ONCE } from "@/lib/emoteLoops";
 
-/** From dgg-radio's loopRepeating: an emote animation meant to repeat, repeats forever. */
+/**
+ * From dgg-radio's loopRepeating: an emote animation meant to repeat, repeats
+ * forever. (/api/emote-loops.css now does this and more in CSS; this stays for
+ * a page whose copy of that sheet hasn't arrived.) PLAY_ONCE emotes are left be.
+ */
 export function loopRepeating(el: Element) {
   for (const a of el.getAnimations({ subtree: true })) {
+    const target = (a.effect as KeyframeEffect | null)?.target;
+    if (target && PLAY_ONCE.some((n) => target.classList.contains(n))) continue;
     const timing = a.effect?.getTiming();
     if (timing && typeof timing.iterations === "number" && timing.iterations > 1) {
       a.effect!.updateTiming({ iterations: Infinity });
@@ -17,7 +24,62 @@ export function loopRepeating(el: Element) {
  */
 const pictures = new Map<string, string>();
 export function addEmotePictures(found: Record<string, string> | undefined) {
-  if (found) for (const [name, url] of Object.entries(found)) pictures.set(name, url);
+  if (!found) return;
+  for (const [name, url] of Object.entries(found)) {
+    if (!pictures.has(name)) checkShape(name, url);
+    pictures.set(name, url);
+  }
+}
+
+/**
+ * Picture emotes that are a filled square (a photo, a screenshot) rather than
+ * a figure: as a character's body on the big screen they'd be a box, so the
+ * cast doesn't wear them (the club overlay's check). A picture counts as one
+ * when over 80% of its edge pixels are solid. Pictures the browser won't let
+ * us read (no CORS header) are left as they are.
+ */
+const boxy = new Set<string>();
+const boxyListeners = new Set<(name: string) => void>();
+/** Whether `emotes` (one, or a group separated by spaces) includes a boxy picture. */
+export const isBoxy = (emotes: string) => emotes.split(" ").some((n) => boxy.has(n));
+/** Called with each picture found to be boxy after it was first seen. Returns the unsubscribe. */
+export function onBoxy(fn: (name: string) => void) {
+  boxyListeners.add(fn);
+  return () => {
+    boxyListeners.delete(fn);
+  };
+}
+function checkShape(name: string, url: string) {
+  const img = new Image();
+  img.crossOrigin = "anonymous";
+  img.onload = () => {
+    const w = img.naturalWidth;
+    const h = img.naturalHeight;
+    if (w < 4 || h < 4) return;
+    try {
+      const canvas = document.createElement("canvas");
+      canvas.width = w;
+      canvas.height = h;
+      const ctx = canvas.getContext("2d", { willReadFrequently: true })!;
+      ctx.drawImage(img, 0, 0);
+      const a = ctx.getImageData(0, 0, w, h).data;
+      let solid = 0;
+      let n = 0;
+      const at = (x: number, y: number) => {
+        n++;
+        if (a[(y * w + x) * 4 + 3]! > 200) solid++;
+      };
+      for (let x = 0; x < w; x++) (at(x, 0), at(x, h - 1));
+      for (let y = 1; y < h - 1; y++) (at(0, y), at(w - 1, y));
+      if (solid / n > 0.8) {
+        boxy.add(name);
+        for (const fn of boxyListeners) fn(name);
+      }
+    } catch {
+      // A picture from a host without CORS can't be read: left as it is.
+    }
+  };
+  img.src = url;
 }
 
 /** Make `el` show the emote `name`: a destiny.gg emote by its class, any other by its picture. */

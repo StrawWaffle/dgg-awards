@@ -4,6 +4,7 @@ import site from "@/site.html";
 import { createApp } from "@/server/app";
 import { resumeClipJobs } from "@/server/clips";
 import { startOffsiteBackups } from "@/server/backups";
+import { emoteLoopSheet } from "@/server/lab/emote-loops";
 import { websocket } from "@/server/routes/lab";
 
 const app = createApp();
@@ -45,3 +46,5 @@ console.log(`> ${server.url}`);
 // Clip jobs interrupted by a restart start again.
 resumeClipJobs().catch((error) => console.error("Resuming clip jobs failed:", error));
 startOffsiteBackups();
+// The looping emotes' stylesheet is built from destiny.gg's, fetched now rather than on the first visit.
+emoteLoopSheet();

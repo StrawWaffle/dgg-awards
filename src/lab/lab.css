@@ -307,6 +307,33 @@ input[type="range"].cozy-range {
 .nick-flair1 { color: var(--nick-flair1); }
 .nick-flair13 { color: var(--nick-flair13); }
 .nick-subscriber { color: var(--nick-subscriber); }
+/* Tier 5 (flair42; Anything Else?'s flair33 is mapped to it by the chat
+   relay): a rainbow moving through the letters, as destiny.gg's chat draws it
+   (cdn.destiny.gg/flairs/flairs.css), lighter in the dark theme. The colours
+   come through transparent letters, so the name needs no background of its own. */
+.lab { --rainbow-l: 44%; }
+.lab.lab-dark { --rainbow-l: 66%; }
+.nick-flair42 {
+  color: transparent;
+  -webkit-text-fill-color: transparent;
+  background: repeating-linear-gradient(
+    90deg,
+    hsl(0 100% var(--rainbow-l)), hsl(45 100% var(--rainbow-l)), hsl(90 100% var(--rainbow-l)),
+    hsl(135 100% var(--rainbow-l)), hsl(180 100% var(--rainbow-l)), hsl(225 100% var(--rainbow-l)),
+    hsl(270 100% var(--rainbow-l)), hsl(315 100% var(--rainbow-l)), hsl(360 100% var(--rainbow-l)) 50%
+  );
+  background-size: 200% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  animation: nick-rainbow 3s linear infinite;
+}
+@keyframes nick-rainbow {
+  from { background-position: 0% 0; }
+  to { background-position: 100% 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .nick-flair42 { animation: none; }
+}
 
 /*
  * The base rule destiny.gg's emotes.css leaves to chat's own stylesheet: each
