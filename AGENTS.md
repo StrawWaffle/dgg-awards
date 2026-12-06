@@ -79,7 +79,7 @@ The live `.env` holds the real DGG OAuth app, `AUTH_SECRET`, the tunnel token, `
   | `dgga-lab` | 3600 | the latest lab build |
   | `dgga-feedback` | 3700 | a build under test, on a copy of live data |
 | `dgga-clips` | 3800 | the clip finder build (volume `dgga-clips-data`) |
-| `dgga-res` | 3950 | the `resilience` branch (volume `dgga-res-data`) |
+| `dgga-res` | 3950 | the `resilience` build, now live (volume `dgga-res-data`) |
 
   App containers need `ADMIN_USERNAMES=Tester`, `DGG_CLIENT_ID=dev-client`, `DGG_CLIENT_SECRET=dev-secret`, `DGG_ORIGIN=http://dgga-mock:8789`, `DGG_AUTHORIZE_ORIGIN=http://localhost:8795`, `DGG_REDIRECT=http://localhost:<port>/oauth` and an `AUTH_SECRET`. The exact `docker run` lines are in `docs/handoff.md` ("Stack upgrade" section).
 - Snapshots change only on purpose. When one changes, check the diff is exactly what you expected before `--update-snapshots`.
