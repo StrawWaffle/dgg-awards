@@ -62,7 +62,7 @@ The live `.env` holds the real DGG OAuth app, `AUTH_SECRET`, the tunnel token, `
 ## Testing
 
 - `bun run typecheck` must pass.
-- **Unit tests** (no server): `tests/{links,checks,data,dgg-profile,voting,storage,ids,lab-chat,backup,rank,triage,rounds,dance}.test.ts`. Run on Linux, since `data.test.ts` checks filename case.
+- **Unit tests** (no server): `tests/*.test.ts` except `api.test.ts` (links, checks, data, dgg-profile, voting, storage, ids, lab-chat, backup, rank, triage, rounds, dance, dgger, retry, emote-loops). Run on Linux, since `data.test.ts` checks filename case.
 - **API tests:** `bash tests/run.sh <app-container> --ci`. 36 characterization tests with snapshots, run over HTTP against a running app on the Docker network `dgga-test`. `tests/reset.sh` reseeds first.
 - **Screenshots:** `bash tests/visual/run.sh capture <container> <name>`, then `… compare <a> <b>`. These are full-page Playwright screenshots, pinned so two runs of the same code are pixel-identical (except the admin Votes tab, which shows vote times). They land in `tests/visual/out/` (gitignored): capture a "before" from `main` and an "after" from your branch, then compare.
 - **Data score:** `bun scripts/check-nominees.ts` (exits 1 while there are errors).
@@ -80,7 +80,8 @@ The live `.env` holds the real DGG OAuth app, `AUTH_SECRET`, the tunnel token, `
   | `dgga-feedback` | 3700 | a build under test, on a copy of live data |
 | `dgga-clips` | 3800 | the clip finder build (volume `dgga-clips-data`) |
 | `dgga-res` | 3950 | the `resilience` build (volume `dgga-res-data`) |
-| `dgga-sturdy` | 3960 | the `sturdy` build, now live (volume `dgga-sturdy-data`) |
+| `dgga-sturdy` | 3960 | the `sturdy` build (volume `dgga-sturdy-data`) |
+| `dgga-emotes` | 3970 | the `emotes` build, now live (volume `dgga-emotes-data`) |
 
   App containers need `ADMIN_USERNAMES=Tester`, `DGG_CLIENT_ID=dev-client`, `DGG_CLIENT_SECRET=dev-secret`, `DGG_ORIGIN=http://dgga-mock:8789`, `DGG_AUTHORIZE_ORIGIN=http://localhost:8795`, `DGG_REDIRECT=http://localhost:<port>/oauth` and an `AUTH_SECRET`. The exact `docker run` lines are in `docs/handoff.md` ("Stack upgrade" section).
 - Snapshots change only on purpose. When one changes, check the diff is exactly what you expected before `--update-snapshots`.
