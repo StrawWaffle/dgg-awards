@@ -25,6 +25,17 @@ export const voteSubmit = z.union([
 
 export const resultsQuery = z.object({ preview: z.literal("1").optional() });
 
+/** An uncaught error in a visitor's browser (src/lib/clientErrors.ts). Long text is cut, not refused. */
+const cut = (n: number) => z.string().transform((s) => s.slice(0, n));
+export const clientError = z.object({
+  kind: z.enum(["error", "rejection"]),
+  message: cut(1000),
+  page: cut(300),
+  /** The build the page loaded (src/lib/version.ts); "" before it's known. */
+  version: cut(40),
+  screen: z.object({ w: z.number(), h: z.number(), dpr: z.number() }).optional(),
+});
+
 export const settingsPatch = z
   .object({
     awardYear: z.number().int().min(2000).max(2100).optional(),

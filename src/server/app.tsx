@@ -4,6 +4,7 @@ import { renderToReadableStream } from "react-dom/server";
 import { env } from "@/lib/util";
 import { adminRoutes } from "@/server/routes/admin";
 import { authRoutes } from "@/server/routes/auth";
+import { clientRoutes } from "@/server/routes/client";
 import { labRoutes } from "@/server/routes/lab";
 import { publicRoutes } from "@/server/routes/public";
 import { MEDIA_KEY, serveFile, storage } from "@/server/storage";
@@ -37,6 +38,7 @@ export function createApp() {
     .route("/", publicRoutes)
     .route("/api/admin", adminRoutes)
     .route("/", labRoutes)
+    .route("/", clientRoutes)
 
     // The admin page used to live at a random /admin/<code> address; old
     // bookmarks land on /admin.

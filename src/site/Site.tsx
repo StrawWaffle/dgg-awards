@@ -1,4 +1,5 @@
 import { Fragment, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { updateReady } from "@/lib/version";
 import { type Round, firstOpening, roundNow } from "@/lib/rounds";
 import { ChatBubbleIcon } from "@radix-ui/react-icons";
 import archive2025 from "@/archive/2025.json";
@@ -63,6 +64,17 @@ function routeOf(loc: Location): Route {
     return { page, preview: true, stage };
   }
   return { page: (Object.entries(paths).find(([, p]) => p === path)?.[0] as Page | undefined) ?? "home", preview: false, stage: null };
+}
+
+/**
+ * A newer build is live (src/lib/version.ts): changing page is the moment to
+ * load it, since nothing on the old page is lost (vote picks are kept in the
+ * browser). Call after the address has changed; true when the page reloads.
+ */
+function pickUpUpdate() {
+  if (!updateReady()) return false;
+  location.reload();
+  return true;
 }
 
 const pathOf = (page: Page, stage: Stage | null) => (page === "lab" || stage ? previewPath(page, stage ?? "before") : paths[page]);
@@ -158,7 +170,9 @@ export function Site() {
       .then((r) => (r.ok ? r.json() : null))
       .then(setMe)
       .catch(() => setMe(null));
-    const back = () => setRoute(routeOf(location));
+    const back = () => {
+      if (!pickUpUpdate()) setRoute(routeOf(location));
+    };
     // The lab's experiment is in the hash: follow it when it changes.
     const hash = () => {
       const v = location.hash.slice(1);
@@ -214,6 +228,7 @@ export function Site() {
     e?.preventDefault();
     if (next === page && toStage === stage) return;
     history.pushState(null, "", pathOf(next, toStage));
+    if (pickUpUpdate()) return;
     setLeaving({ page, dir: order.indexOf(next) > order.indexOf(page) ? 1 : -1 });
     clearTimeout(leaveTimer.current);
     leaveTimer.current = setTimeout(() => setLeaving(null), 400);
@@ -225,6 +240,7 @@ export function Site() {
     if (page === "lab") return go("home")(undefined, next);
     if (next === stage) return;
     history.pushState(null, "", pathOf(page, next) + location.hash);
+    if (pickUpUpdate()) return;
     setRoute({ page, preview: true, stage: next });
   };
   const showLab = (v: LabView) => {
@@ -237,6 +253,7 @@ export function Site() {
     e.preventDefault();
     const next = page === "lab" ? "home" : page;
     history.pushState(null, "", paths[next]);
+    if (pickUpUpdate()) return;
     setRoute({ page: next, preview: false, stage: null });
     scrollTo({ top: 0 });
   };

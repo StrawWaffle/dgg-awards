@@ -14,6 +14,7 @@ import { type ChatFilters, LONG_AT, Removals, RepeatGuard, badWords, cleanMessag
 import { ResultsBoard } from "@/lab/StageRunoff";
 import { loadSimulated } from "@/lab/Summary";
 import { DGGER, isEarlierRound, splitEarlierRounds } from "@/lib/dgger";
+import { updateReady } from "@/lib/version";
 import { type Box, type Layout, Movable, defaultLayout, loadLayout, rectStyle, saveLayout } from "@/lab/StageLayout";
 import { type Dancer, type Moves, MOVES, dance, jump, lift, squash, standing } from "@/lab/dance";
 import { SCENES, type Scene, type ShowCommand, ShowControls, type ShowState, popOutControls, useStageChannel } from "@/lab/StageControls";
@@ -216,6 +217,36 @@ function PlatformMark({ platform }: { platform?: string }) {
 }
 
 type Feed = "sim" | "replay" | "omnichat" | "dgg" | "gum";
+const FEEDS: Feed[] = ["sim", "replay", "omnichat", "dgg", "gum"];
+const FEED_KEY = "lab.stage.feed";
+function loadFeed(): Feed {
+  try {
+    const v = localStorage.getItem(FEED_KEY) as Feed | null;
+    return v && FEEDS.includes(v) ? v : "omnichat";
+  } catch {
+    return "omnichat";
+  }
+}
+
+/**
+ * Where the show is, so a reload (F5, OBS refreshing its source, a crash, a
+ * new build) comes back to the same award and scene instead of the first
+ * award's title. Remembered per browser; older than RESUME_MS, the show
+ * starts from the top.
+ */
+const SHOW_KEY = "lab.stage.show";
+const RESUME_MS = 12 * 3600_000;
+type ShowPosition = { at: number; award: string; scene: Scene; target: number; runoff: number | null; votes: "real" | "simulated" };
+function loadPosition(): ShowPosition | null {
+  try {
+    const p = JSON.parse(localStorage.getItem(SHOW_KEY) ?? "null") as ShowPosition | null;
+    if (!p || typeof p.award !== "string" || Date.now() - p.at > RESUME_MS) return null;
+    if (!SCENES.some((x) => x.id === p.scene)) return null;
+    return p;
+  } catch {
+    return null;
+  }
+}
 
 /**
  * The presentation's big screen: chatters as their emotes, walking about,
@@ -243,7 +274,13 @@ export function Stage({
   const floor = useRef<HTMLDivElement>(null);
   const npcs = useRef(new Map<string, Npc>());
   // Live chat from destiny.gg, Kick and YouTube unless picked otherwise.
-  const [feed, setFeed] = useState<Feed>("omnichat");
+  const [feed, setFeedState] = useState<Feed>(loadFeed);
+  const setFeed = (f: Feed) => {
+    setFeedState(f);
+    try {
+      localStorage.setItem(FEED_KEY, f);
+    } catch {}
+  };
   const [rate, setRate] = useState(300);
   const [emoteShare, setEmoteShare] = useState(0.5);
   // Replaying real chat from one of its busiest moments, and how much faster.
@@ -375,7 +412,10 @@ export function Stage({
   const hasEarlier = !!loaded && splitEarlierRounds(loaded).earlier.length > 0;
   /** Real votes, or simulated ones (as on the results preview); simulated while there are none. */
   const [votes, setVotes] = useState<"real" | "simulated" | null>(null);
+  /** Where the show was before this page loaded (cleared once it's back there). */
+  const resume = useRef(loadPosition());
   useEffect(() => {
+    if (resume.current) return setVotes(resume.current.votes);
     loadResults()
       .then((real) => setVotes(real.some((a) => a.total > 0) ? "real" : "simulated"))
       .catch(() => setVotes("simulated"));
@@ -1206,6 +1246,45 @@ export function Stage({
     const t = setTimeout(() => setRunoffRound((r) => (r === null ? 0 : r + 1)), runoffRound === null ? 2000 : 3000);
     return () => clearTimeout(t);
   }, [simple, breakdown, scene, boardDone, rounds, runoffRound, playing]);
+  // Back where the show was before a reload, once its awards are in. A board
+  // that was all in comes back finished; one not yet started (or part way)
+  // starts again as on arrival, so an announcer video or the simple
+  // controls' reveal still play.
+  useEffect(() => {
+    const p = resume.current;
+    if (!p || !show) return;
+    resume.current = null;
+    const i = show.findIndex((a) => a.id === p.award);
+    if (i < 0) return;
+    if (p.scene === "winner") {
+      setAwardIndex(i);
+      setScene("winner");
+    } else if (p.scene === "results" && !show[i]!.showcase && p.target >= boardOf(show[i]!).award.results.length) {
+      goTo(i, "results", true);
+      setRunoffRound(p.runoff);
+    } else {
+      goTo(i, p.scene);
+      if (p.scene === "results" && p.target > 0 && !simpleNow.current && !show[i]!.announcer) setTarget(p.target);
+    }
+  }, [show]);
+  useEffect(() => {
+    if (!award || !votes || resume.current) return;
+    const p: ShowPosition = { at: Date.now(), award: award.id, scene, target, runoff: runoffRound, votes };
+    try {
+      localStorage.setItem(SHOW_KEY, JSON.stringify(p));
+    } catch {}
+  }, [award?.id, scene, target, runoffRound, votes]);
+  // A newer build is live (src/lib/version.ts): load it on a scene change,
+  // where the reload comes back to the same place, but not while the music
+  // plays (it needs a click to start again) or in full screen (likewise).
+  const sceneKey = award ? `${award.id}/${scene}` : "";
+  const lastScene = useRef("");
+  useEffect(() => {
+    const was = lastScene.current;
+    lastScene.current = sceneKey;
+    if (!was || !sceneKey || was === sceneKey) return;
+    if (updateReady() && !music.playing && !document.fullscreenElement) location.reload();
+  }, [sceneKey]);
   const showState: ShowState = {
     awards: show?.map((a) => a.title) ?? [],
     awardIndex,

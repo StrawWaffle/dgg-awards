@@ -4,6 +4,11 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { StageRemote } from "@/lab/StageControls";
 import { Site } from "@/site/Site";
+import { reportClientErrors } from "@/lib/clientErrors";
+import { watchVersion } from "@/lib/version";
+
+reportClientErrors();
+watchVersion();
 
 function start() {
   createRoot(document.querySelector("body")!).render(

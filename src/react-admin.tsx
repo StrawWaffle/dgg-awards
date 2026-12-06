@@ -1,6 +1,13 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { Admin as App } from "@/admin/Admin";
+import { reportClientErrors } from "@/lib/clientErrors";
+import { watchVersion } from "@/lib/version";
+
+// Errors go to the server log. The admin page never reloads itself for a
+// new build (an editor may hold unsaved work); the version only labels reports.
+reportClientErrors();
+watchVersion();
 
 function start() {
   const root = createRoot(document.querySelector("body")!);
