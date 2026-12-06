@@ -154,8 +154,8 @@ export function Site() {
   });
   /**
    * The big screen in full screen: no header (src/lab/Stage.tsx). Not
-   * remembered: it starts off, unless the address says `bare=1` (an OBS
-   * source; Stage.tsx lists the other settings an address can carry).
+   * remembered: it starts off, unless the address says `bare=1` (a shared
+   * setup link; Stage.tsx lists the other settings an address can carry).
    */
   const [stageFull, setStageFull] = useState(() => new URLSearchParams(location.search).get("bare") === "1");
   const [chatOpen, setChatOpen] = useState(() => {

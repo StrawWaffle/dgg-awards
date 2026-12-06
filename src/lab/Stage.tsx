@@ -223,8 +223,9 @@ const FEEDS: Feed[] = ["sim", "replay", "omnichat", "dgg", "gum"];
 const FEED_KEY = "lab.stage.feed";
 
 /**
- * Settings from the address, so an OBS browser source (which keeps its own
- * storage) is set up by its URL alone, e.g. /preview/lab?bare=1&chat=off&feed=omnichat#stage
+ * Settings from the address, so a setup can be shared or repeated on another
+ * browser or PC by a link ("Copy link to this setup" in Settings), e.g.
+ * /preview/lab?bare=1&chat=off&feed=omnichat#stage
  *   feed=omnichat|dgg|sim|replay|gum   votes=real|simulated   simple=on|off   frame=on|off
  *   bare=1 (no site header) and chat=on|off (the chat column) are read in Site.tsx.
  * Read as the page loads, before Site.tsx tidies the address, and kept as if picked by hand.
@@ -1353,7 +1354,28 @@ export function Stage({
     settingsOpen,
   };
   const poppedOut = useStageChannel(showState, runCommand);
-  // stats() in the browser's console (or OBS's, through its remote debugging):
+  // A link that opens the big screen set up as it is now (the settings
+  // `URL_SETTINGS` and Site.tsx read), to share or to set up another PC.
+  // Where copying isn't allowed, the link is shown to copy by hand.
+  const [setupCopied, setSetupCopied] = useState<string | null>(null);
+  const copySetup = () => {
+    const q = new URLSearchParams();
+    if (full) q.set("bare", "1");
+    q.set("chat", chatOpen ? "on" : "off");
+    q.set("feed", feed);
+    if (votes) q.set("votes", votes);
+    q.set("simple", simple ? "on" : "off");
+    q.set("frame", frameOn ? "on" : "off");
+    const link = `${location.origin}${location.pathname}?${q}#stage`;
+    navigator.clipboard
+      ?.writeText(link)
+      .then(() => {
+        setSetupCopied("copied");
+        setTimeout(() => setSetupCopied((c) => (c === "copied" ? null : c)), 2000);
+      })
+      .catch(() => setSetupCopied(link)) ?? setSetupCopied(link);
+  };
+  // stats() in the browser's console (dev tools on the presenter's window):
   // where the show is and how the page is doing, for checking it live.
   const statsNow = useRef<() => object>(() => ({}));
   statsNow.current = () => ({
@@ -1461,7 +1483,13 @@ export function Stage({
               Pop out controls
             </button>
           )}
+          <button type="button" className="cozy-btn py-1!" onClick={copySetup} title="This page's address with the settings above, to set up another browser or PC the same way">
+            {setupCopied === "copied" ? "Link copied" : "Copy link to this setup"}
+          </button>
         </div>
+        {setupCopied && setupCopied !== "copied" && (
+          <input readOnly value={setupCopied} onFocus={(e) => e.currentTarget.select()} className="cozy-input w-full py-1! text-xs" aria-label="Link to this setup" />
+        )}
         <p className="text-xs font-semibold" style={{ color: "var(--muted)" }}>
           The controls sit in the camera slot, under the streamer's camera on stream. Popped out, they're in a small window of their own,
           and the slot shows only the frame.
