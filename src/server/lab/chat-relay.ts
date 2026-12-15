@@ -11,16 +11,32 @@
 //
 // If omnichat stays down, its relay borrows destiny.gg chat's summaries until
 // it's back, so the stage keeps its crowd (`status.fallback`).
+//
+// destiny.gg chat is read from StrawWaffle's chat archive's relay
+// (ARCHIVE_CHAT_URL, by default ws://dgg-archive-relay:8000/ws on the
+// dgg-archive-chat network): the same frames, from the archive's own
+// connection, about a second later. When the relay refuses or drops before
+// it's stable, destiny.gg's own socket takes over, and the relay is tried
+// again after 5 minutes.
 import { ChatAggregator, type ChatSummary, type RecentLine } from "@/server/lab/chat-aggregator";
 import { emoteCatalogue } from "@/server/lab/emotes";
 
 export type ChatSourceId = "omnichat" | "gum" | "dgg";
-type ChatSource = { kind: "dgg" | "omni"; url: string; label: string };
+type ChatSource = { kind: "dgg" | "omni"; url: string; label: string; fallbackUrl?: string; fallbackLabel?: string };
 
 export const CHAT_SOURCES: Record<ChatSourceId, ChatSource> = {
   omnichat: { kind: "omni", url: "wss://omnichat.destiny.gg/ws?chat=destinygg", label: "omnichat (destiny.gg, Kick, YouTube)" },
   gum: { kind: "omni", url: "wss://gum.vyneer.me/ws?chat=anythingelse", label: "gum.vyneer.me (test: Anything Else)" },
-  dgg: { kind: "dgg", url: "wss://chat.destiny.gg/ws", label: "destiny.gg chat" },
+  dgg: process.env.ARCHIVE_CHAT_URL === "off"
+    ? { kind: "dgg", url: "wss://chat.destiny.gg/ws", label: "destiny.gg chat" }
+    : {
+        kind: "dgg",
+        url: process.env.ARCHIVE_CHAT_URL || "ws://dgg-archive-relay:8000/ws",
+        label: "destiny.gg chat (through the chat archive)",
+        // ARCHIVE_CHAT_FALLBACK_URL is for tests.
+        fallbackUrl: process.env.ARCHIVE_CHAT_FALLBACK_URL || "wss://chat.destiny.gg/ws",
+        fallbackLabel: "destiny.gg chat",
+      },
 };
 
 const USER_AGENT = "dgg-awards (+https://dgg-awards.strawwaffle.dev)";
@@ -31,6 +47,10 @@ const GRACE_MS = 60_000;
 const SILENCE_MS = 30_000;
 /** Omnichat fails this many reconnects in a row: borrow destiny.gg chat meanwhile. */
 const FALLBACK_AFTER = 3;
+/** A connection open this long counts as working. */
+const STABLE_MS = 5_000;
+/** On a source's fallback address, how long before trying its own again. */
+const PREFER_AGAIN_MS = 5 * 60_000;
 
 type Listener = (summary: ChatSummary, status: RelayStatus) => void;
 export type RelayStatus = {
@@ -55,6 +75,9 @@ class ChatRelay {
   private status: RelayStatus;
   /** While falling back: the unsubscribe from destiny.gg chat's relay. */
   private borrowed: (() => void) | null = null;
+  /** On the source's fallback address since then (null: on its own). */
+  private fallbackSince: number | null = null;
+  private openedAt: number | null = null;
 
   constructor(private readonly source: ChatSource) {
     this.status = { connected: false, since: null, retries: 0, source: source.label };
@@ -94,18 +117,30 @@ class ChatRelay {
     this.retryTimer = null;
     this.ping = null;
     this.giveBack();
+    this.fallbackSince = null;
     const socket = this.socket;
     this.socket = null;
     socket?.close(1000, "No longer needed");
     this.status = { connected: false, since: null, retries: 0, source: this.source.label };
   }
 
+  /** The address and label in use: the source's own, or its fallback. */
+  private get current() {
+    const s = this.source;
+    return this.fallbackSince !== null && s.fallbackUrl
+      ? { url: s.fallbackUrl, label: s.fallbackLabel ?? s.label }
+      : { url: s.url, label: s.label };
+  }
+
   private connect() {
+    const { url, label } = this.current;
+    this.openedAt = null;
     // Bun's client takes headers, and sends no Origin unless told to.
-    const socket = new WebSocket(this.source.url, { headers: { "User-Agent": USER_AGENT } } as never);
+    const socket = new WebSocket(url, { headers: { "User-Agent": USER_AGENT } } as never);
     this.socket = socket;
     socket.addEventListener("open", () => {
-      this.status = { connected: true, since: Date.now(), retries: 0, source: this.source.label };
+      this.openedAt = Date.now();
+      this.status = { connected: true, since: Date.now(), retries: 0, source: label };
       this.lastFrameAt = Date.now();
       this.giveBack();
       // Omnichat's own page pings every 10 s; so do we, as it may expect it.
@@ -132,6 +167,21 @@ class ChatRelay {
       this.ping = null;
       this.status = { ...this.status, connected: false };
       if (!this.tick) return;
+      const stable = this.openedAt !== null && Date.now() - this.openedAt >= STABLE_MS;
+      // The source's own address failing: its fallback, at once.
+      if (!stable && this.fallbackSince === null && this.source.fallbackUrl) {
+        console.warn(`chat: ${this.source.url} unavailable, using ${this.source.fallbackUrl}`);
+        this.fallbackSince = Date.now();
+        this.retryTimer = setTimeout(() => this.connect(), 500);
+        return;
+      }
+      // Long enough on the fallback: its own address again.
+      if (this.fallbackSince !== null && Date.now() - this.fallbackSince >= PREFER_AGAIN_MS) {
+        this.fallbackSince = null;
+        this.status.retries = 0;
+        this.retryTimer = setTimeout(() => this.connect(), 500);
+        return;
+      }
       // Backoff with full jitter, as chat-gui does.
       const window = Math.min(60_000, 3000 * 2 ** this.status.retries);
       this.status.retries++;
@@ -157,6 +207,10 @@ class ChatRelay {
   private broadcast() {
     if (this.socket && this.status.connected && Date.now() - this.lastFrameAt > SILENCE_MS) {
       this.socket.close(); // reconnects from the close handler
+    }
+    // Time to try the source's own address again: the close handler switches.
+    if (this.socket && this.status.connected && this.fallbackSince !== null && Date.now() - this.fallbackSince >= PREFER_AGAIN_MS) {
+      this.socket.close(1000, "Back to the chat archive");
     }
     const summary = this.aggregator.flush();
     if (!this.status.connected && this.status.retries >= FALLBACK_AFTER) this.borrow();
