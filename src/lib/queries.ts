@@ -345,3 +345,16 @@ export type ClipFinderUpload = Parameters<(typeof client.api.admin)["clip-finder
 export async function uploadClipFinder(doc: ClipFinderUpload) {
   await ok(await client.api.admin["clip-finder"].$put({ json: doc }), "Couldn't load the file");
 }
+
+/** Ask the chat archive to build the year's clips.json. */
+export async function startClipBuild(year: number) {
+  await ok(await client.api.admin["clip-finder"].build.$post({ json: { year } }), "Couldn't ask the chat archive");
+}
+
+/** The year's archive build (null if none was asked for). */
+export async function fetchClipBuild(year: number) {
+  const res = await client.api.admin["clip-finder"].build.$get({ query: { year: String(year) } });
+  if (!res.ok) throw new Error((await res.text()) || `Couldn't reach the chat archive (${res.status})`);
+  return res.json();
+}
+export type ClipBuild = NonNullable<Awaited<ReturnType<typeof fetchClipBuild>>>;

@@ -61,7 +61,8 @@ import {
 import { DGG_NAME, cachedDggProfile } from "@/server/dgg-profile";
 import { categoriesWithMediaUrls } from "@/server/present";
 import { chatReviewKey, getChatReview, saveChatReview } from "@/server/chat-review";
-import { clipFinderKey, getClipFinder, saveClipFinder } from "@/server/clip-finder";
+import { clipBuild, clipFinderKey, getClipFinder, saveClipFinder, startClipBuild } from "@/server/clip-finder";
+import { ArchiveError } from "@/server/archive-jobs";
 import { AdvanceRefused, advance, advancePlan } from "@/server/advance";
 import { ballotsCsv, resultsCsv } from "@/server/export-csv";
 import { serveFile, storage } from "@/server/storage";
@@ -684,6 +685,43 @@ export const adminRoutes = new Hono<SessionEnv>()
       after,
     });
     return c.body(null, 200);
+  })
+
+  /**
+   * Build the year's clips.json on the chat archive (a dgg-archive job). The
+   * tab polls GET below, which loads the result once it's done.
+   */
+  .post("/clip-finder/build", zValidator("json", clipFinderQuery, rejectInvalid), async (c) => {
+    try {
+      await startClipBuild(c.req.valid("json").year);
+    } catch (e) {
+      if (e instanceof ArchiveError) return c.text(e.message, 502);
+      throw e;
+    }
+    return c.body(null, 202);
+  })
+
+  /** The year's archive build: the job's state, and whether its result is loaded (null if none was asked for). */
+  .get("/clip-finder/build", zValidator("query", clipFinderQuery, rejectInvalid), async (c) => {
+    const year = c.req.valid("query").year;
+    try {
+      const who = await actor(c);
+      return c.json(
+        await clipBuild(year, async ({ before, after }) => {
+          await record(who, {
+            kind: "page",
+            action: "update",
+            label: `Clip finder ${year}, from the chat archive`,
+            nomineeId: clipFinderKey(year),
+            before,
+            after,
+          });
+        }),
+      );
+    } catch (e) {
+      if (e instanceof ArchiveError) return c.text(e.message, 502);
+      throw e;
+    }
   })
 
   /**

@@ -1,7 +1,10 @@
 """
-Builds the "year in DGG chat" page's data from dgg-scs's year-in-review report.
+Builds the "year in DGG chat" page's data from the chat archive's year-in-review report.
 
     python scripts/build-chat-review.py <yir-YYYY.json> src/archive/chat-YYYY.json
+
+The report comes from the chat archive's year-review job:
+    docker exec dgg-awards-app-1 bun scripts/year-review.ts YYYY > yir-YYYY.json
 
 The report's numbers come through as they are; what's shown, and the captions,
 are picked here by hand. Left out on purpose:

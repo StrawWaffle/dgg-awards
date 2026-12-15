@@ -1,12 +1,21 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button, ErrorText, Field, inputClass } from "@/admin/components/editor/fields";
-import { type ClipFinder, fetchAdminNom, fetchClipFinder, fetchConfig, uploadClipFinder } from "@/lib/queries";
+import {
+  type ClipBuild,
+  type ClipFinder,
+  fetchAdminNom,
+  fetchClipBuild,
+  fetchClipFinder,
+  fetchConfig,
+  startClipBuild,
+  uploadClipFinder,
+} from "@/lib/queries";
 
 // Clip candidates from the year's chat (rinlux, 2026-11-20): moments where an
-// emote spikes, each linked to that moment in the VOD. dgg-scs builds them
-// (tools/clip-finder, it needs the chat archive); this tab loads its
-// clips.json and lets admins browse and watch them.
+// emote spikes, each linked to that moment in the VOD. dgg-archive's
+// tools/clip-finder builds them, as a job on the chat archive (Build) or by
+// hand (Load clips.json); this tab lets admins browse and watch them.
 
 type Spike = ClipFinder["spikes"][number];
 type Vod = ClipFinder["vods"][string];
@@ -45,6 +54,7 @@ export function ClipFinderTab() {
         the spike, with what was on stream (from the LWOD sheets) and what chat said.
       </p>
       <Upload year={year} data={data} />
+      <Build year={year} />
       {data && (
         <>
           <div className="flex flex-wrap items-end gap-3">
@@ -141,6 +151,48 @@ function Upload({ year, data }: { year: number; data: ClipFinder | null }) {
       <ErrorText>{load.error?.message}</ErrorText>
     </div>
   );
+}
+
+const minutes = (s: number) => (s < 60 ? `${Math.round(s)} s` : `${Math.floor(s / 60)} min ${Math.round(s % 60)} s`);
+
+/** Build clips.json on the chat archive; the result loads itself when the job is done. */
+function Build({ year }: { year: number }) {
+  const queryClient = useQueryClient();
+  const build = useQuery({
+    queryKey: ["clip-build", year],
+    queryFn: async () => {
+      const b = await fetchClipBuild(year);
+      if (b?.loaded) queryClient.invalidateQueries({ queryKey: ["clip-finder"] });
+      return b;
+    },
+    refetchInterval: (q) => (busy(q.state.data) ? 3000 : false),
+  });
+  const start = useMutation({
+    mutationFn: () => startClipBuild(year),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["clip-build", year] }),
+  });
+  const b = build.data;
+  return (
+    <div className="flex flex-wrap items-center gap-3 text-sm">
+      <Button disabled={start.isPending || busy(b)} onClick={() => start.mutate()}>
+        {start.isPending ? "Asking…" : "Build from the chat archive"}
+      </Button>
+      <span className="text-neutral-600">{b ? buildState(b) : "Takes a few minutes, with chat up to last night."}</span>
+      <ErrorText>{start.error?.message ?? build.error?.message}</ErrorText>
+    </div>
+  );
+}
+
+const busy = (b: ClipBuild | null | undefined) => b?.job?.status === "queued" || b?.job?.status === "running";
+
+function buildState(b: ClipBuild) {
+  const j = b.job;
+  if (b.error) return b.error;
+  if (!j) return b.loaded ? "The last build is loaded." : "The archive no longer has the last build. Ask again.";
+  if (j.status === "queued") return j.ahead ? `Waiting for ${j.ahead} other report${j.ahead > 1 ? "s" : ""} first…` : "Starting…";
+  if (j.status === "running") return `Building, ${minutes(j.seconds ?? 0)} so far${j.log.length ? `: ${j.log.at(-1)}` : "…"}`;
+  if (j.status === "failed") return `The build failed: ${j.error ?? "no reason given"}. Ask again, or tell StrawWaffle.`;
+  return b.loaded ? "Done and loaded." : "Built, loading…";
 }
 
 /** How far before the moment to start: the default from the file, and a few more. */

@@ -17,6 +17,12 @@ services:
       - "${AWARDS_PORT:-127.0.0.1:3000}:3000"
     volumes:
       - ${AWARDS_DATA:-awards_data}:/data
+    # dgg-archive-chat is the chat archive's network (stack dgg-archive on the same host). Its report
+    # jobs (clip finder, year in review) answer there as http://dgg-archive-reports:8000. Locally,
+    # make it once with `docker network create dgg-archive-chat`.
+    networks:
+      - default
+      - dgg-archive-chat
     restart: unless-stopped
 
   # Stand-in for destiny.gg's OAuth endpoints (copied from dggradio). The app
@@ -49,3 +55,7 @@ services:
 
 volumes:
   awards_data:
+
+networks:
+  dgg-archive-chat:
+    external: true
