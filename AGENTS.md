@@ -70,7 +70,7 @@ The live `.env` holds the real DGG OAuth app, `AUTH_SECRET`, the tunnel token, `
 
   | Name | Port | What it is |
   |---|---|---|
-  | `dgga-mock` | 8795 | `dev/dgg-oauth/server.mjs`, a destiny.gg login stand-in |
+  | `dgga-mock` | 8795 | `dev/dgg-oauth/server.mjs`, a destiny.gg login stand-in (submodule of dgg-oauth-standin: `git submodule update --init`) |
   | `dgga-files` | – | nginx serving the main repo's `tests/fixtures`; needs byte ranges |
   | `dgga-base` | 3100 | the original 2025 code |
   | `dgga-main` | 3400 | an old live image (from before the editor) |
