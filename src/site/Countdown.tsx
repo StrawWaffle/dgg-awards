@@ -71,7 +71,11 @@ export function Countdown({
             ? "before"
             : mainEnd && now >= mainEnd
               ? "closed"
-              : "open";
+              : // The dates have started but the site isn't in voting mode
+                // (still locked): the vote isn't open, whatever the dates say.
+                config.viewingMode === "voting"
+                ? "open"
+                : "unknown";
   /** What opens next, or what's open: a round's name, or the main vote. */
   const opening = next?.name ?? null;
 
