@@ -10,6 +10,8 @@
 
 export type Timing = {
   id: string;
+  /** For a round whose awards open on different days: what the front page calls each. */
+  title?: string;
   round?: string | null;
   opensAt?: number | null;
   closesAt?: number | null;
@@ -19,7 +21,13 @@ export type Timing = {
   showcase?: boolean;
 };
 export type SiteTimes = { startTime?: string | number | null; endTime?: string | number | null; viewingMode?: string | null };
-export type Round = { name: string; opensAt: number; closesAt: number };
+/**
+ * A round's dates. `windows`: each award's own, when they differ (DGGer's
+ * groups, one a day: rinlux, 2026-12-18), so the front page can say which is
+ * open and when it closes.
+ */
+export type Round = { name: string; opensAt: number; closesAt: number; windows?: Window[] };
+export type Window = { title: string; opensAt: number; closesAt: number };
 
 const num = (v: string | number | null | undefined) => (v === null || v === undefined || v === "" ? null : Number(v) || null);
 
@@ -53,17 +61,42 @@ export function votableNow<T extends Timing>(awards: T[], site: SiteTimes, now: 
 
 /** Each round with its dates (the earliest opening and latest closing of its awards). */
 export function roundsOf(awards: Timing[]): Round[] {
-  const rounds = new Map<string, Round>();
+  const rounds = new Map<string, Round & { windows: Window[] }>();
   for (const a of awards) {
     if (!a.round || a.opensAt == null || a.closesAt == null) continue;
     const r = rounds.get(a.round);
-    rounds.set(a.round, r ? { name: a.round, opensAt: Math.min(r.opensAt, a.opensAt), closesAt: Math.max(r.closesAt, a.closesAt) } : { name: a.round, opensAt: a.opensAt, closesAt: a.closesAt });
+    const w = { title: a.title ?? a.id, opensAt: a.opensAt, closesAt: a.closesAt };
+    rounds.set(
+      a.round,
+      r
+        ? { name: a.round, opensAt: Math.min(r.opensAt, a.opensAt), closesAt: Math.max(r.closesAt, a.closesAt), windows: [...r.windows, w] }
+        : { name: a.round, opensAt: a.opensAt, closesAt: a.closesAt, windows: [w] },
+    );
   }
-  return [...rounds.values()].sort((a, b) => a.opensAt - b.opensAt);
+  return [...rounds.values()]
+    .map(({ windows, ...r }) => {
+      const mixed = windows.some((w) => w.opensAt !== r.opensAt || w.closesAt !== r.closesAt);
+      return mixed ? { ...r, windows: windows.sort((a, b) => a.opensAt - b.opensAt) } : r;
+    })
+    .sort((a, b) => a.opensAt - b.opensAt);
 }
 
-/** The round open now, if any. */
-export const roundNow = (rounds: Round[], now: number) => rounds.find((r) => now >= r.opensAt && now <= r.closesAt);
+/**
+ * The round open now, if any. One whose awards open on different days is
+ * open only while one of them is (not in a gap between them).
+ */
+export const roundNow = (rounds: Round[], now: number) =>
+  rounds.find((r) => now >= r.opensAt && now <= r.closesAt && (!r.windows || r.windows.some((w) => now >= w.opensAt && now <= w.closesAt)));
+
+/**
+ * What's open in a round now: its awards' own window when they differ (its
+ * title and closing; the earliest closing if two overlap), else the round's.
+ */
+export function openPart(round: Round, now: number): { name: string; closesAt: number } {
+  const open = (round.windows ?? []).filter((w) => now >= w.opensAt && now <= w.closesAt).sort((a, b) => a.closesAt - b.closesAt);
+  if (!round.windows || open.length === 0) return { name: round.name, closesAt: round.closesAt };
+  return { name: open.map((w) => w.title).join(" and "), closesAt: open[0]!.closesAt };
+}
 
 /** When voting first opens: the earliest of the site's start and the rounds'. */
 export function firstOpening(site: SiteTimes, rounds: Round[]) {
@@ -73,8 +106,10 @@ export function firstOpening(site: SiteTimes, rounds: Round[]) {
 
 /** The next time voting opens after `now` (a round, or the main vote), if any. */
 export function nextOpening(site: SiteTimes, rounds: Round[], now: number) {
-  const times = [num(site.startTime), ...rounds.map((r) => r.opensAt)].filter((t): t is number => t !== null && t > now);
+  // A round whose awards open on different days opens again with each.
+  const parts = rounds.flatMap((r) => (r.windows ? r.windows.map((w) => ({ name: w.title, at: w.opensAt })) : [{ name: r.name, at: r.opensAt }]));
+  const times = [num(site.startTime), ...parts.map((p) => p.at)].filter((t): t is number => t !== null && t > now);
   if (!times.length) return null;
   const at = Math.min(...times);
-  return { at, name: rounds.find((r) => r.opensAt === at)?.name ?? null };
+  return { at, name: parts.find((p) => p.at === at)?.name ?? null };
 }

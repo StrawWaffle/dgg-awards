@@ -281,6 +281,10 @@ export async function setAdmin(uid: number, admin: boolean) {
   await ok(await client.api.admin.user.$patch({ json: { uid, admin } }), "Couldn't change that");
 }
 
+export async function saveAwardDates(json: { id: string; opensAt: number; closesAt: number }) {
+  await ok(await client.api.admin["award-dates"].$patch({ json }), "Couldn't save those dates");
+}
+
 export async function fetchReviewers() {
   return parseResponse(client.api.admin.reviewers.$get());
 }

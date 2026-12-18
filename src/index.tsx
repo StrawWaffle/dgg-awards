@@ -4,6 +4,7 @@ import site from "@/site.html";
 import { createApp } from "@/server/app";
 import { resumeClipJobs } from "@/server/clips";
 import { startOffsiteBackups } from "@/server/backups";
+import { startAutoAdvance } from "@/server/auto-advance";
 import { emoteLoopSheet } from "@/server/lab/emote-loops";
 import { websocket } from "@/server/routes/lab";
 
@@ -46,5 +47,7 @@ console.log(`> ${server.url}`);
 // Clip jobs interrupted by a restart start again.
 resumeClipJobs().catch((error) => console.error("Resuming clip jobs failed:", error));
 startOffsiteBackups();
+// DGGer moves on by itself when a round closes (src/server/auto-advance.ts).
+startAutoAdvance();
 // The looping emotes' stylesheet is built from destiny.gg's, fetched now rather than on the first visit.
 emoteLoopSheet();

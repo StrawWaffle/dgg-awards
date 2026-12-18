@@ -1,24 +1,34 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button, ErrorText, Field, inputClass } from "@/admin/components/editor/fields";
-import { type AdvancePlan, advanceDgger, fetchAdminNom, fetchAdvancePlan, fetchConfig, saveRoundDates } from "@/lib/queries";
+import { SITE_TIME_ZONE_LABEL, formatInZone, fromZoneInput, toZoneInput } from "@/lib/zoned";
+import { type AdvancePlan, advanceDgger, fetchAdminNom, fetchAdvancePlan, fetchConfig, saveAwardDates, saveRoundDates } from "@/lib/queries";
 
 // Rounds (src/lib/rounds.ts): awards that vote on their own dates, on a page
 // of their own, before the main vote. DGGer has two (rinlux, 2026-11-20):
-// the wildcards (days 1–7) and the group stage (days 8–11); the final, DGG
-// Chatter of the Year, is with the main vote (day 12). This tab sets each
-// round's dates and advances DGGer from one round to the next, once an admin
-// has seen and confirmed who goes through.
+// the wildcards and the group stage, whose groups can each have their own
+// day (rinlux, 2026-12-18: wildcards on the 23rd, Groups A–E on the 26th–30th);
+// the final, DGG Chatter of the Year, is with the main vote. This tab sets the
+// dates, in Miami time, and can advance DGGer by hand; otherwise the site does
+// it when a round closes (src/server/auto-advance.ts).
 
-const toLocalInput = (seconds?: number | null) => {
-  if (!seconds) return "";
-  const d = new Date(seconds * 1000);
-  return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+// Dates are entered and shown in Miami time, whatever the browser's zone
+// (StrawWaffle, 2026-12-18: a voting day is midnight to midnight there).
+const toLocalInput = (seconds?: number | null) => toZoneInput(seconds);
+const fromLocalInput = (value: string) => fromZoneInput(value);
+/** A closing time at :59 takes the whole minute, so 23:59 closes at 23:59:59. */
+const closingFrom = (value: string) => {
+  const s = fromZoneInput(value);
+  return s !== undefined && value.endsWith(":59") ? s + 59 : s;
 };
-const fromLocalInput = (value: string) => (value ? Math.floor(new Date(value).getTime() / 1000) : undefined);
-const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-const dateTime = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
-const shown = (seconds?: number | string | null) => (seconds && Number(seconds) > 0 ? dateTime.format(new Date(Number(seconds) * 1000)) : "not set");
+/** "YYYY-MM-DD" plus some days. */
+const addDays = (day: string, n: number) => {
+  const [y, m, d] = day.split("-").map(Number);
+  return new Date(Date.UTC(y!, m! - 1, d! + n)).toISOString().slice(0, 10);
+};
+const browserZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+const zoneHint = `${SITE_TIME_ZONE_LABEL}, US Eastern (yours: ${browserZone})`;
+const shown = (seconds?: number | string | null) => `${formatInZone(seconds)} ${SITE_TIME_ZONE_LABEL}`;
 
 export function RoundsTab() {
   const awards = useQuery({ queryKey: ["admin-nominees"], queryFn: fetchAdminNom });
@@ -37,13 +47,15 @@ export function RoundsTab() {
       </p>
       {rounds.size === 0 && <p className="text-sm">No awards are in a round.</p>}
       {[...rounds.entries()].map(([name, list]) => (
-        <RoundDates key={name} name={name} awards={list} />
+        <RoundDates key={`${name}:${list.map((a) => `${a.opensAt}-${a.closesAt}`).join()}`} name={name} awards={list} />
       ))}
       <section className="space-y-3 rounded border border-neutral-200 bg-white p-4">
         <h2 className="text-base font-bold">Advance DGGer</h2>
         <p className="text-sm text-neutral-600">
-          After a round closes, count it and see who goes through. Nothing changes until you confirm. Each advance is
-          one entry in the History; undo takes the nominees it added back out, as long as nobody has voted for them.
+          The site does this by itself within a minute of a round closing (in voting mode, once every award counted has
+          ballots), letting everyone tied at the cut through: a tie in the wildcards can put two in one group. To decide
+          ties yourself, count and confirm here before then. Each advance is one entry in the History; undo takes the
+          nominees it added back out, as long as nobody has voted for them, and the site won't redo it by itself.
         </p>
         <Advance step="groups" title="Wildcards → groups" text="The top 5 by points, drawn at random into Groups A–E, one each." />
         <Advance step="final" title="Groups → final" text="The top 2 of each group by instant runoff, into DGG Chatter of the Year." />
@@ -59,7 +71,7 @@ function RoundDates({ name, awards }: { name: string; awards: { id: string; titl
   const [closes, setCloses] = useState(toLocalInput(first.closesAt));
   const mixed = awards.some((a) => a.opensAt !== first.opensAt || a.closesAt !== first.closesAt);
   const save = useMutation({
-    mutationFn: () => saveRoundDates({ name, opensAt: fromLocalInput(opens)!, closesAt: fromLocalInput(closes)! }),
+    mutationFn: () => saveRoundDates({ name, opensAt: fromLocalInput(opens)!, closesAt: closingFrom(closes)! }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["admin-nominees"] });
       queryClient.invalidateQueries({ queryKey: ["config"] });
@@ -70,7 +82,7 @@ function RoundDates({ name, awards }: { name: string; awards: { id: string; titl
     <section className="space-y-3 rounded border border-neutral-200 bg-white p-4">
       <h2 className="text-base font-bold">{name}</h2>
       <p className="text-sm text-neutral-600">{awards.map((a) => a.title).join(", ")}</p>
-      {mixed && <p className="text-sm text-amber-700">Its awards have different dates. Saving gives them all these.</p>}
+      {mixed && <p className="text-sm text-amber-700">Its awards have their own dates (below). Saving here gives them all these instead.</p>}
       <form
         className="flex flex-wrap items-end gap-3"
         onSubmit={(e) => {
@@ -78,7 +90,7 @@ function RoundDates({ name, awards }: { name: string; awards: { id: string; titl
           save.mutate();
         }}
       >
-        <Field label="Voting opens" hint={`Your time zone: ${timeZone}`}>
+        <Field label="Voting opens" hint={zoneHint}>
           <input className={inputClass} type="datetime-local" value={opens} onChange={(e) => setOpens(e.currentTarget.value)} />
         </Field>
         <Field label="Voting closes">
@@ -91,7 +103,79 @@ function RoundDates({ name, awards }: { name: string; awards: { id: string; titl
       {opens && closes && opens >= closes && <ErrorText>It has to close after it opens.</ErrorText>}
       <ErrorText>{save.error?.message}</ErrorText>
       {save.isSuccess && <p className="text-sm text-green-700">Saved.</p>}
+      {awards.length > 1 && <AwardDates key={awards.map((a) => `${a.id}:${a.opensAt}:${a.closesAt}`).join()} awards={awards} />}
     </section>
+  );
+}
+
+/**
+ * Each award in a round on its own dates (rinlux, 2026-12-18: DGGer's
+ * groups one a day). The round's open while any of them is, and the front
+ * page names the one that's open.
+ */
+function AwardDates({ awards }: { awards: { id: string; title: string; opensAt: number | null; closesAt: number | null }[] }) {
+  const queryClient = useQueryClient();
+  const [rows, setRows] = useState(() => awards.map((a) => ({ id: a.id, title: a.title, opens: toLocalInput(a.opensAt), closes: toLocalInput(a.closesAt) })));
+  const set = (i: number, key: "opens" | "closes", value: string) => setRows((old) => old.map((r, j) => (j === i ? { ...r, [key]: value } : r)));
+  const changed = rows.filter((r, i) => r.opens !== toLocalInput(awards[i]!.opensAt) || r.closes !== toLocalInput(awards[i]!.closesAt));
+  const bad = rows.some((r) => !r.opens || !r.closes || r.opens >= r.closes);
+  const save = useMutation({
+    mutationFn: async () => {
+      for (const r of changed) await saveAwardDates({ id: r.id, opensAt: fromLocalInput(r.opens)!, closesAt: closingFrom(r.closes)! });
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["admin-nominees"] });
+      queryClient.invalidateQueries({ queryKey: ["config"] });
+    },
+  });
+  // One a day from the first award's opening day, midnight to midnight.
+  const oneADay = () => {
+    const first = rows[0]!.opens.slice(0, 10);
+    if (!first) return;
+    setRows((old) => old.map((r, i) => ({ ...r, opens: `${addDays(first, i)}T00:00`, closes: `${addDays(first, i)}T23:59` })));
+  };
+
+  return (
+    <div className="space-y-2 border-t border-neutral-200 pt-3">
+      <h3 className="text-sm font-bold">Each award on its own dates</h3>
+      <p className="text-sm text-neutral-600">
+        For one a day: set the first award's opening day, then "One a day from the first". A closing time of 23:59 runs to
+        the end of that minute. {zoneHint}.
+      </p>
+      <div className="space-y-2">
+        {rows.map((r, i) => (
+          <div key={r.id} className="flex flex-wrap items-center gap-2 text-sm">
+            <span className="w-44 shrink-0 font-medium">{r.title}</span>
+            <input
+              className={`${inputClass} w-auto! min-w-52`}
+              type="datetime-local"
+              aria-label={`${r.title} opens`}
+              value={r.opens}
+              onChange={(e) => set(i, "opens", e.currentTarget.value)}
+            />
+            <span className="text-neutral-500">to</span>
+            <input
+              className={`${inputClass} w-auto! min-w-52`}
+              type="datetime-local"
+              aria-label={`${r.title} closes`}
+              value={r.closes}
+              onChange={(e) => set(i, "closes", e.currentTarget.value)}
+            />
+            {r.opens && r.closes && r.opens >= r.closes && <span className="text-red-700">closes before it opens</span>}
+          </div>
+        ))}
+      </div>
+      <div className="flex flex-wrap items-center gap-3">
+        <Button disabled={!rows[0]?.opens} onClick={oneADay}>
+          One a day from the first
+        </Button>
+        <Button variant="primary" disabled={bad || changed.length === 0 || save.isPending} onClick={() => save.mutate()}>
+          Save each award's dates
+        </Button>
+        <ErrorText>{save.error?.message}</ErrorText>
+        {save.isSuccess && <span className="text-sm text-green-700">Saved.</span>}
+      </div>
+    </div>
   );
 }
 

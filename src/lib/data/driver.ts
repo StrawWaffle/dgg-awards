@@ -331,11 +331,25 @@ export async function getRoundNames() {
 /** Every shown award's timing (src/lib/rounds.ts): its round, own dates and how many nominees it has. */
 export async function getTimings() {
   const rows = await db.query.categoriesTable.findMany({
-    columns: { id: true, round: true, opensAt: true, closesAt: true, rankLimit: true, showcase: true },
+    columns: { id: true, title: true, round: true, opensAt: true, closesAt: true, rankLimit: true, showcase: true },
     where: (c, { eq }) => eq(c.hidden, false),
     with: { options: { columns: { id: true } } },
   });
   return rows.map(({ options, ...r }) => ({ ...r, nominees: options.length }));
+}
+
+/**
+ * Settings the server keeps for itself (`internal.…`, e.g. which automatic
+ * advances are done): stored with the others, but never in getConfig, so
+ * never public.
+ */
+const INTERNAL = "internal.";
+export async function getInternal(key: string) {
+  const row = await db.query.configurationTable.findFirst({ where: (c, { eq }) => eq(c.key, INTERNAL + key) });
+  return row?.val ?? null;
+}
+export async function setInternal(key: string, val: string) {
+  await setSetting(INTERNAL + key, val);
 }
 
 /** Upsert one setting in the key/value configuration table. */
@@ -870,7 +884,7 @@ export async function getConfig(): Promise<{
   /** "on" to keep voters' browser (user agent) with sign-ins and votes. Off when missing. */
   recordAgent?: "on" | "off";
 }> {
-  const arrayOfObjects = await db.query.configurationTable.findMany();
+  const arrayOfObjects = (await db.query.configurationTable.findMany()).filter(({ key }) => !key.startsWith(INTERNAL));
 
   const mapped = arrayOfObjects.map(({ key, val }) => ({
     [key]: val,

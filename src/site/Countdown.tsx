@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { useBursts } from "@/lab/Bursts";
 import { Emote } from "@/lab/Emote";
 import { Sketch } from "@/lab/sketch";
-import { nextOpening, roundNow } from "@/lib/rounds";
+import { nextOpening, openPart, roundNow } from "@/lib/rounds";
 import type { SiteConfig } from "@/site/Site";
 
 type Phase = "unknown" | "before" | "open" | "closed" | "results";
@@ -59,7 +59,9 @@ export function Countdown({
   const next = config ? nextOpening(config, rounds, now / 1000) : null;
   const mainOpen = !!mainStart && now >= mainStart && !(mainEnd && now >= mainEnd);
   const start = next ? next.at * 1000 : mainStart;
-  const end = round ? round.closesAt * 1000 : mainEnd;
+  // In a round whose awards open a day each (DGGer's groups), the one open now.
+  const part = round ? openPart(round, now / 1000) : undefined;
+  const end = part ? part.closesAt * 1000 : mainEnd;
   const phase: Phase =
     config?.viewingMode === "reviewing"
       ? "results"
@@ -117,7 +119,7 @@ export function Countdown({
         {phase === "open" && (
           <div className="space-y-4">
             <p className="flex items-center justify-center gap-3 text-2xl font-black">
-              <Emote name="CHEERSTINY" size={1.1} title="" /> {round ? `${round.name}: voting is open!` : "Voting is open!"}
+              <Emote name="CHEERSTINY" size={1.1} title="" /> {part ? `${part.name}: voting is open!` : "Voting is open!"}
             </p>
             <a className="cozy-btn primary text-lg" href="/vote" onClick={onVote}>
               Vote now

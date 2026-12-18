@@ -1,15 +1,19 @@
 // Advancing DGGer from round to round (rinlux, 2026-11-20): the wildcards'
 // top 5 by points are drawn at random into Groups A–E, one each; then each
 // group's top 2 by instant runoff (eliminating until two are left) go to the
-// final, DGG Chatter of the Year. Nothing moves until an admin confirms the
-// plan (with their own picks for any tie at the cut), and each advance is one
-// history entry: undo removes the nominees it added, unless they have votes.
+// final, DGG Chatter of the Year. An admin can confirm the plan (with their
+// own picks for any tie at the cut); otherwise the site advances by itself
+// when the round closes (src/server/auto-advance.ts), letting everyone tied
+// at the cut through (StrawWaffle, 2026-12-18). Each advance is one history
+// entry: undo removes the nominees it added, unless they have votes.
 //
 // Specific to DGGer on purpose: it's the only award with rounds.
 import { getCategory, getCategoryNominees, getCategoryBallots, insertNominee } from "@/lib/data/driver";
 import { countPoints, ranksToPlaces, runoffTop } from "@/lib/voting";
 import { type Actor, record } from "@/server/history";
-import { DGGER } from "@/lib/dgger";
+import { DGGER, type Pick, picksWithTies } from "@/lib/dgger";
+
+export { picksWithTies };
 
 export { DGGER };
 
@@ -113,7 +117,12 @@ export class AdvanceRefused extends Error {}
  * results keep them). Checked against the plan's rules, not its picks: an
  * admin settles ties and the draw.
  */
-export async function advance(step: AdvanceStep, picks: { from: string; id: string; to: string }[], actor: Actor) {
+/**
+ * Copy the picked nominees into their targets. `everyoneTied`: the
+ * automatic advance, where the picks are everyone through and everyone tied
+ * at the cut (picksWithTies), so the counts can be over.
+ */
+export async function advance(step: AdvanceStep, picks: Pick[], actor: Actor, { everyoneTied = false } = {}) {
   const plan = await advancePlan(step);
   if (plan.done) throw new AdvanceRefused("This has been done already. Undo it in the History first to do it again.");
   const sources = step === "groups" ? [DGGER.wildcards] : DGGER.groups;
@@ -127,13 +136,20 @@ export async function advance(step: AdvanceStep, picks: { from: string; id: stri
   // How many go through, per source and per target.
   for (const s of plan.standings) {
     const mine = picks.filter((p) => p.from === s.award.id);
+    if (everyoneTied) {
+      const going = new Set([...s.through, ...s.tied]);
+      if (mine.length !== going.size || !mine.every((p) => going.has(p.id))) {
+        throw new AdvanceRefused(`${s.award.title}: everyone through and everyone tied at the cut goes, and nobody else.`);
+      }
+      continue;
+    }
     if (mine.length !== s.places) throw new AdvanceRefused(`${s.award.title} needs exactly ${s.places} going through.`);
     const allowed = new Set([...s.through, ...s.tied]);
     if (!s.through.every((id) => mine.some((p) => p.id === id)) || !mine.every((p) => allowed.has(p.id))) {
       throw new AdvanceRefused(`${s.award.title}: pick everyone who's through, and only settle the tie among those tied.`);
     }
   }
-  if (step === "groups" && targets.some((t) => picks.filter((p) => p.to === t).length !== 1)) {
+  if (step === "groups" && !everyoneTied && targets.some((t) => picks.filter((p) => p.to === t).length !== 1)) {
     throw new AdvanceRefused("Each group gets exactly one wildcard.");
   }
 
@@ -153,9 +169,10 @@ export async function advance(step: AdvanceStep, picks: { from: string; id: stri
         kind: "import",
         action: "create",
         label:
-          step === "groups"
-            ? `Advanced the top ${added.length} DGGer wildcards into the groups, one each by draw`
-            : `Advanced the top ${DGGER.groupThrough} of each DGGer group into DGG Chatter of the Year (${added.length})`,
+          (step === "groups"
+            ? `Advanced the top ${added.length} DGGer wildcards into the groups, ${everyoneTied ? "by draw" : "one each by draw"}`
+            : `Advanced the top ${DGGER.groupThrough} of each DGGer group into DGG Chatter of the Year (${added.length})`) +
+          (everyoneTied ? (added.length > plan.standings.reduce((n, s) => n + s.places, 0) ? ", automatically, with everyone tied at the cut" : ", automatically") : ""),
         categoryId: step === "groups" ? DGGER.wildcards : DGGER.final,
         after: { categories: [], added, nominees: added.length, pictures: [], emotes: [] },
       });

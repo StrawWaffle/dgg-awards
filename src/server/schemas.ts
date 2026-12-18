@@ -154,6 +154,11 @@ export const roundDates = z
   .object({ name: required, opensAt: z.number().int().positive(), closesAt: z.number().int().positive() })
   .refine((r) => r.opensAt < r.closesAt, "A round must close after it opens.");
 
+/** One award's own dates, inside its round (DGGer's groups, one a day). */
+export const awardDates = z
+  .object({ id: required, opensAt: z.number().int().positive(), closesAt: z.number().int().positive() })
+  .refine((r) => r.opensAt < r.closesAt, "It has to close after it opens.");
+
 /** An announcer video for an award, uploaded as a file. */
 export const announcerUpload = z.object({ categoryId: required, file: z.instanceof(File) });
 

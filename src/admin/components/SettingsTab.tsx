@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button, ErrorText, Field, inputClass } from "@/admin/components/editor/fields";
 import type { ViewingMode } from "@/lib/types";
 import type { VotingStyle } from "@/lib/voting";
+import { SITE_TIME_ZONE_LABEL, fromZoneInput, toZoneInput } from "@/lib/zoned";
 import {
   type Config,
   backupNow,
@@ -20,14 +21,10 @@ const modes: { value: ViewingMode; label: string; hint: string }[] = [
   { value: "reviewing", label: "Results", hint: "The results are public." },
 ];
 
-// <input type="datetime-local"> works in the browser's time zone, without one.
-const toLocalInput = (seconds?: number) => {
-  if (!seconds) return "";
-  const d = new Date(seconds * 1000);
-  return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
-};
-const fromLocalInput = (value: string) => (value ? Math.floor(new Date(value).getTime() / 1000) : undefined);
-const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+const browserZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+// Dates are entered in Miami time, whatever the browser's zone (src/lib/zoned.ts).
+const toLocalInput = (seconds?: number | string) => toZoneInput(seconds);
+const fromLocalInput = (value: string) => fromZoneInput(value);
 
 export function SettingsTab() {
   const config = useQuery({ queryKey: ["config"], queryFn: fetchConfig });
@@ -265,7 +262,8 @@ function SettingsForm({ config }: { config: Config }) {
       saveSettings({
         viewingMode: mode,
         startTime: fromLocalInput(opens),
-        endTime: fromLocalInput(closes),
+        // 23:59 closes at the end of that minute, 23:59:59.
+        endTime: fromLocalInput(closes) !== undefined && closes.endsWith(":59") ? fromLocalInput(closes)! + 59 : fromLocalInput(closes),
         ...(year ? { awardYear: Number(year) } : {}),
         defaultVotingStyle: style,
         recordIp,
@@ -301,7 +299,7 @@ function SettingsForm({ config }: { config: Config }) {
           </select>
         </Field>
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Voting opens" hint={`Your time zone: ${timeZone}`}>
+          <Field label="Voting opens" hint={`${SITE_TIME_ZONE_LABEL}, US Eastern (yours: ${browserZone})`}>
             <input
               type="datetime-local"
               className={inputClass}

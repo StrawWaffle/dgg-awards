@@ -78,6 +78,7 @@ import {
   advanceBody,
   advanceQuery,
   roundDates,
+  awardDates,
   categoryCreate,
   categoryForm,
   chatReviewSave,
@@ -765,6 +766,17 @@ export const adminRoutes = new Hono<SessionEnv>()
       const after = await getCategory(a.id);
       if (before && after) await record(who, { kind: "category", action: "update", label: after.title, categoryId: a.id, before, after });
     }
+    return c.body(null, 200);
+  })
+
+  /** One award's own dates, e.g. one DGGer group a day. Recorded like any award change. */
+  .patch("/award-dates", zValidator("json", awardDates, rejectInvalid), async (c) => {
+    const { id, opensAt, closesAt } = c.req.valid("json");
+    const before = await getCategory(id);
+    if (!before) return c.text(`No award "${id}".`, 404);
+    await updateCategory({ id, opensAt, closesAt });
+    const after = await getCategory(id);
+    if (after) await record(await actor(c), { kind: "category", action: "update", label: after.title, categoryId: id, before, after });
     return c.body(null, 200);
   })
 

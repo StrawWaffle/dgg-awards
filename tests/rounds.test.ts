@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { type Timing, nextOpening, roundsOf, votableNow } from "@/lib/rounds";
+import { type Timing, nextOpening, openPart, roundNow, roundsOf, votableNow } from "@/lib/rounds";
 
 const site = { viewingMode: "voting", startTime: "1000", endTime: "2000" };
 const main: Timing = { id: "ally", nominees: 3 };
@@ -31,7 +31,16 @@ describe("rounds and what opens next", () => {
   test("rounds come from awards with dates, in order", () => {
     expect(roundsOf([group, wild, main, { id: "x", round: "G", opensAt: 280, closesAt: 410 }])).toEqual([
       { name: "W", opensAt: 100, closesAt: 200 },
-      { name: "G", opensAt: 280, closesAt: 410 },
+      {
+        name: "G",
+        opensAt: 280,
+        closesAt: 410,
+        // Its awards' dates differ, so each is kept (the front page names the open one).
+        windows: [
+          { title: "x", opensAt: 280, closesAt: 410 },
+          { title: "g", opensAt: 300, closesAt: 400 },
+        ],
+      },
     ]);
   });
   test("the next opening is a round's or the main vote's", () => {
@@ -40,5 +49,32 @@ describe("rounds and what opens next", () => {
     expect(nextOpening(site, rounds, 250)).toEqual({ at: 300, name: "G" });
     expect(nextOpening(site, rounds, 500)).toEqual({ at: 1000, name: null });
     expect(nextOpening(site, rounds, 1500)).toBeNull();
+  });
+});
+
+describe("a round with an award a day (DGGer's groups, 2026-12-18)", () => {
+  const day = (i: number, title: string) => ({ id: `g${i}`, title, round: "G", opensAt: 1000 + i * 100, closesAt: 1099 + i * 100, nominees: 11 });
+  const groups = [day(0, "Group A"), day(1, "Group B"), day(2, "Group C")];
+  const site2 = { viewingMode: "voting", startTime: "5000", endTime: "6000" };
+  test("one group open at a time, and the others shut out", () => {
+    expect(votableNow([...groups, main], site2, 1050).map((a) => a.id)).toEqual(["g0"]);
+    expect(votableNow([...groups, main], site2, 1150).map((a) => a.id)).toEqual(["g1"]);
+  });
+  test("the round carries each group's dates; the front page names the open one and its close", () => {
+    const [r] = roundsOf(groups);
+    expect(r).toMatchObject({ name: "G", opensAt: 1000, closesAt: 1299 });
+    expect(r!.windows!.map((w) => w.title)).toEqual(["Group A", "Group B", "Group C"]);
+    expect(openPart(r!, 1150)).toEqual({ name: "Group B", closesAt: 1199 });
+  });
+  test("a gap between groups isn't open, and counts down to the next group", () => {
+    const gappy = [day(0, "Group A"), { ...day(2, "Group C") }];
+    const rounds = roundsOf(gappy);
+    expect(roundNow(rounds, 1150)).toBeUndefined();
+    expect(nextOpening(site2, rounds, 1150)).toEqual({ at: 1200, name: "Group C" });
+  });
+  test("a round whose awards share dates has no windows, as before", () => {
+    const same = groups.map((g) => ({ ...g, opensAt: 1000, closesAt: 1299 }));
+    expect(roundsOf(same)[0]!.windows).toBeUndefined();
+    expect(openPart(roundsOf(same)[0]!, 1050)).toEqual({ name: "G", closesAt: 1299 });
   });
 });

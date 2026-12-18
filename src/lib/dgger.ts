@@ -46,3 +46,40 @@ export function splitEarlierRounds<T extends { id: string }>(awards: T[]): { mai
   if (!awards.some((a) => a.id === DGGER.final)) return { main: awards, earlier: [] };
   return { main: awards.filter((a) => !isEarlierRound(a.id)), earlier: awards.filter((a) => isEarlierRound(a.id)) };
 }
+
+export type Pick = { from: string; id: string; to: string };
+
+/** Shuffled copy (the wildcards' draw into the groups). */
+function shuffled<T>(list: T[]) {
+  const a = [...list];
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j]!, a[i]!];
+  }
+  return a;
+}
+
+/**
+ * The picks with everyone tied at the cut let through, for the automatic
+ * advance. Wildcards are drawn into the groups one each; any more than five
+ * (a tie) go to other groups by draw, so a group can have one extra.
+ */
+export function picksWithTies(plan: {
+  step: "groups" | "final";
+  standings: { award: { id: string }; through: string[]; tied: string[] }[];
+  targets: { id: string }[];
+}): Pick[] {
+  if (plan.step === "final") {
+    return plan.standings.flatMap((s) => [...s.through, ...s.tied].map((id) => ({ from: s.award.id, id, to: plan.targets[0]!.id })));
+  }
+  const s = plan.standings[0]!;
+  const going = [...s.through, ...s.tied];
+  const groups = plan.targets.map((t) => t.id);
+  let draw = shuffled(groups);
+  const to: string[] = [];
+  for (let i = 0; i < going.length; i++) {
+    if (i > 0 && i % groups.length === 0) draw = shuffled(groups);
+    to.push(draw[i % groups.length]!);
+  }
+  return going.map((id, i) => ({ from: s.award.id, id, to: to[i]! }));
+}
