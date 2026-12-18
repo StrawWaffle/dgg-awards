@@ -14,8 +14,8 @@ type Profile = {
 /**
  * Who you are, at the right of the header: your destiny.gg picture and name.
  * Hovering (or clicking, on touch) opens a menu: subscriber tier, team,
- * member since, admin, your destiny.gg profile, the admin page, and signing
- * out. Signed out, a Sign in button that brings you back to this page.
+ * member since, admin or reviewer, your destiny.gg profile, the admin page
+ * (admins) or the previews (reviewers), and signing out. Signed out, a Sign in button that brings you back to this page.
  */
 export function UserMenu({ me }: { me: Me | undefined }) {
   const [profile, setProfile] = useState<Profile | null>(null);
@@ -67,10 +67,16 @@ export function UserMenu({ me }: { me: Me | undefined }) {
             </div>
           </div>
           <div className="flex flex-wrap gap-1.5">
-            {me.admin && (
+            {me.admin ? (
               <a className="cozy-chip coral" href="/admin" title="Open the admin page">
                 Admin
               </a>
+            ) : (
+              me.reviewer && (
+                <a className="cozy-chip coral" href="/preview" title="Preview the site">
+                  Reviewer
+                </a>
+              )
             )}
             {profile?.tier && <span className="cozy-chip green">{profile.tier}</span>}
             {profile?.team && <span className="cozy-chip">{/^team /i.test(profile.team) ? profile.team : `Team ${profile.team}`}</span>}
@@ -84,6 +90,11 @@ export function UserMenu({ me }: { me: Me | undefined }) {
             {me.admin && (
               <a role="menuitem" className="cozy-row block rounded-xl px-2 py-1.5" href="/admin">
                 Admin page
+              </a>
+            )}
+            {!me.admin && me.reviewer && (
+              <a role="menuitem" className="cozy-row block rounded-xl px-2 py-1.5" href="/preview">
+                Preview the site
               </a>
             )}
             <form method="post" action="/signout">

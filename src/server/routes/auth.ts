@@ -197,7 +197,7 @@ export const authRoutes = new Hono()
     if (!user) {
       return c.body(null, 400);
     }
-    return c.json({ ...session, name: user.name, admin: user.admin }, 200);
+    return c.json({ ...session, name: user.name, admin: user.admin, reviewer: user.reviewer }, 200);
   })
 
   /**

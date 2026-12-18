@@ -17,9 +17,13 @@ export const labViews = [
 ] as const;
 export type LabView = (typeof labViews)[number]["id"];
 
-/** The lab page: admins only (its APIs refuse everyone else too). */
+/**
+ * The lab page: admins and reviewers only (its APIs refuse everyone else
+ * too). `realVotes`: admins; reviewers' big screen runs on simulated votes.
+ */
 export function LabPage({
-  admin,
+  allowed,
+  realVotes,
   view,
   chatOpen,
   onChat,
@@ -27,7 +31,8 @@ export function LabPage({
   onFull,
   onView,
 }: {
-  admin: boolean;
+  allowed: boolean;
+  realVotes: boolean;
   view: LabView;
   chatOpen: boolean;
   onChat: () => void;
@@ -35,12 +40,12 @@ export function LabPage({
   onFull: (on: boolean) => void;
   onView: (v: LabView) => void;
 }) {
-  if (!admin) {
+  if (!allowed) {
     return (
       <main className="mx-auto mt-16 max-w-md px-4">
         <div className="cozy-panel space-y-4 p-8 text-center">
           <Emote name="PepoG" size={2} />
-          <p className="font-bold">The lab is for admins, for trying things out.</p>
+          <p className="font-bold">The lab is for admins and reviewers, for trying things out.</p>
           <a className="cozy-btn primary" href="/signin?next=/lab">
             Sign in
           </a>
@@ -48,10 +53,11 @@ export function LabPage({
       </main>
     );
   }
-  return <Experiments view={view} chatOpen={chatOpen} onChat={onChat} full={full} onFull={onFull} onView={onView} />;
+  return <Experiments realVotes={realVotes} view={view} chatOpen={chatOpen} onChat={onChat} full={full} onFull={onFull} onView={onView} />;
 }
 
 function Experiments({
+  realVotes,
   view,
   chatOpen,
   onChat,
@@ -59,6 +65,7 @@ function Experiments({
   onFull,
   onView,
 }: {
+  realVotes: boolean;
   view: LabView;
   chatOpen: boolean;
   onChat: () => void;
@@ -77,7 +84,7 @@ function Experiments({
       .then(setEmotes)
       .catch(() => setEmotes([]));
   }, []);
-  if (view === "stage") return <Stage source={source} emotes={emotes} chatOpen={chatOpen} onChat={onChat} full={full} onFull={onFull} />;
+  if (view === "stage") return <Stage realVotes={realVotes} source={source} emotes={emotes} chatOpen={chatOpen} onChat={onChat} full={full} onFull={onFull} />;
   if (view === "rank-top") return <RankChatters />;
   return (
     <main className="mx-auto max-w-7xl space-y-5 px-4 py-6">

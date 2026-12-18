@@ -32,6 +32,7 @@ const fieldNames: Record<string, string> = {
   defaultVotingStyle: "default voting style",
   message: "message",
   admin: "admin",
+  reviewer: "reviewer",
   hidden: "hidden",
   askDates: "asking for dates",
   announcerKey: "announcer video",
@@ -57,7 +58,7 @@ export function formatValue(key: string, value: unknown): string {
   if ((key === "clipStart" || key === "clipEnd") && typeof value === "number") return formatTimestamp(value);
   if (key === "thumbnailAt" && typeof value === "number") return `${value}s into the clip`;
   if ((key === "clipKey" || key === "thumbnailKey" || key === "announcerKey") && typeof value === "string") return value.split("/").pop()!;
-  if (key === "admin" || key === "hidden" || key === "askDates") return value ? "yes" : "no";
+  if (key === "admin" || key === "reviewer" || key === "hidden" || key === "askDates") return value ? "yes" : "no";
   if (key === "ids" && Array.isArray(value)) return value.map((id, i) => `${i + 1}. ${id}`).join("\n");
   if (key === "votingStyle" && value === null) return "site default";
   return String(value);
@@ -120,6 +121,7 @@ export function describe(entry: HistoryEntry): string {
     case "settings":
       return `Changed ${changed(entry)} in`;
     case "admin":
+      if ("reviewer" in after) return after.reviewer ? "Made reviewer:" : "Removed as reviewer:";
       return after.admin ? "Made admin:" : "Removed as admin:";
     case "order":
       return "Reordered";

@@ -58,6 +58,8 @@ export type ShowState = {
   chatOpen: boolean;
   frameOn: boolean;
   votes: "real" | "simulated" | null;
+  /** False for reviewers: no real votes to choose. Missing from older screens: true. */
+  realVotes?: boolean;
   full: boolean;
   settingsOpen: boolean;
 };
@@ -367,7 +369,7 @@ function RemoteSettings({ state, send }: { state: ShowState; send: (c: ShowComma
           onChange={(e) => send({ t: "votes", v: e.currentTarget.value as "real" | "simulated" })}
           className="cozy-input py-1!"
         >
-          <option value="real">Real votes</option>
+          {state.realVotes !== false && <option value="real">Real votes</option>}
           <option value="simulated">Simulated (made up, never saved)</option>
         </select>
       </label>

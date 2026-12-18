@@ -191,7 +191,8 @@ describe("sign-in", () => {
     expect(body.name).toBe("Alice");
     expect(body.admin).toBe(false);
     expect(Object.keys(body).sort()).toEqual(
-      ["admin", "agent", "createdAt", "expiresAt", "id", "ip", "name", "uid"].sort(),
+      ["admin", "agent", "createdAt", "expiresAt", "id", "ip", "name",
+        "reviewer", "uid"].sort(),
     );
   });
 
@@ -288,7 +289,7 @@ describe("admin", () => {
     const users = await res.json();
     expect(users.map((u: any) => u.name)).toEqual(["Tester"]);
     expect(users[0]).toMatchObject({ admin: true, fromEnv: true });
-    expect(Object.keys(users[0]).sort()).toEqual(["admin", "createdDate", "fromEnv", "name", "uid"]);
+    expect(Object.keys(users[0]).sort()).toEqual(["admin", "createdDate", "fromEnv", "name", "reviewer", "uid"]);
     const found = await (await req("/api/admin/users?q=OTADM", {}, admin)).json();
     expect(found.map((u: any) => [u.name, u.admin, u.fromEnv])).toEqual([["NotAdmin", false, false]]);
     // LIKE wildcards are matched literally.
@@ -815,6 +816,48 @@ describe("admin", () => {
     expect((await set({ uid: testerUid, admin: false })).status).toBe(400);
     expect((await set({ uid: uid, admin: false })).status).toBe(200);
     expect((await req("/api/admin/users", {}, other)).status).toBe(401);
+  });
+
+  test("reviewers see the previews and the lab, nothing else of the admin side", async () => {
+    const reviewer = await signIn("Reviewing");
+    const uid = (await (await req("/api/me", {}, reviewer)).json()).uid;
+    const set = (body: unknown, as = admin) =>
+      req("/api/admin/reviewer", { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }, as);
+    // Before: nothing.
+    expect((await req("/api/admin/nominees", {}, reviewer)).status).toBe(401);
+    expect((await req("/api/lab/emote-combos", {}, reviewer)).status).toBe(401);
+    // Only admins make reviewers.
+    expect((await set({ uid, reviewer: true }, reviewer)).status).toBe(401);
+    expect((await set({ uid, reviewer: true })).status).toBe(200);
+    expect((await set({ uid: 999999, reviewer: true })).status).toBe(404);
+    const me = await (await req("/api/me", {}, reviewer)).json();
+    expect(me).toMatchObject({ admin: false, reviewer: true });
+    const list = await (await req("/api/admin/reviewers", {}, admin)).json();
+    expect(list.map((u: any) => u.name)).toEqual(["Reviewing"]);
+    // What the previews and the lab read.
+    expect((await req("/api/admin/nominees", {}, reviewer)).status).toBe(200);
+    expect((await req("/api/admin/dgg-profile/not a name", {}, reviewer)).status).toBe(400);
+    expect((await req("/api/lab/emote-combos", {}, reviewer)).status).toBe(200);
+    expect((await req("/api/chat-review?preview=1", {}, reviewer)).status).toBe(200);
+    // Not the real results, nor anything else of the admin side.
+    expect((await req("/api/vote/results?preview=1", {}, reviewer)).status).toBe(401);
+    expect((await req("/api/vote/tally?preview=1", {}, reviewer)).status).toBe(401);
+    for (const path of ["/api/admin/checks", "/api/admin/users", "/api/admin/reviewers", "/api/admin/votes", "/api/admin/history", "/api/admin/backup"]) {
+      expect([path, (await req(path, {}, reviewer)).status]).toEqual([path, 401]);
+    }
+    expect((await req("/api/admin/settings", { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ viewingMode: "voting" }) }, reviewer)).status).toBe(401);
+    // In the history, and undone from there.
+    const history = await (await req("/api/admin/history", {}, admin)).json();
+    const entry = history.find((e: any) => e.kind === "admin" && e.label === "Reviewing");
+    expect(entry.after).toEqual({ uid, reviewer: true });
+    const undo = await req(`/api/admin/history/${entry.id}/undo`, { method: "POST", headers: { "content-type": "application/json" }, body: "{}" }, admin);
+    expect(undo.status).toBe(200);
+    expect((await req("/api/admin/nominees", {}, reviewer)).status).toBe(401);
+    // Removed from the list: back to nothing too.
+    expect((await set({ uid, reviewer: true })).status).toBe(200);
+    expect((await set({ uid, reviewer: false })).status).toBe(200);
+    expect((await req("/api/admin/nominees", {}, reviewer)).status).toBe(401);
+    expect(await (await req("/api/admin/reviewers", {}, admin)).json()).toEqual([]);
   });
 
   test("config rejects bad input", async () => {

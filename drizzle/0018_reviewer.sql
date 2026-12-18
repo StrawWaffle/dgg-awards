@@ -1,0 +1,1 @@
+ALTER TABLE `users` ADD `reviewer` integer DEFAULT false NOT NULL;

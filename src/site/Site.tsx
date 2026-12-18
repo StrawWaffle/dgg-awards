@@ -6,7 +6,7 @@ import { ChatBubbleIcon } from "@radix-ui/react-icons";
 import archive2025 from "@/archive/2025.json";
 import { EmoteBackdrop } from "@/lab/EmoteBackdrop";
 import { HeaderTools } from "@/lab/HeaderTools";
-import { type Stage, previewPath, stagePages, stages, votingStages } from "@/lib/previews";
+import { type Stage, canPreview, previewPath, stagePages, stages, votingStages } from "@/lib/previews";
 import { useHoverMenu } from "@/lib/useHoverMenu";
 import { Summary, loadArchive2025 } from "@/lab/Summary";
 import { ChatReviewPage } from "@/site/ChatReviewPage";
@@ -28,7 +28,8 @@ export type SiteConfig = {
   /** Every round's name in award order, dated or not (for the previews). */
   roundNames?: string[];
 };
-export type Me = { uid: number; name: string; admin: boolean } | null;
+/** `reviewer`: sees the previews and the lab, but not the admin page or the real results. */
+export type Me = { uid: number; name: string; admin: boolean; reviewer?: boolean } | null;
 
 type Page = "home" | "2025" | "vote" | "results" | "chat" | "chat-all" | "lab";
 const order: Page[] = ["home", "vote", "results", "chat", "chat-all", "2025", "lab"];
@@ -223,8 +224,8 @@ export function Site() {
   }, []);
 
   // A preview without a stage previews the one the site is in now. Only
-  // admins get one; everyone else's links stay on the real pages.
-  const stage = preview && me?.admin ? (route.stage ?? (config ? stageNow(config) : null)) : null;
+  // admins and reviewers get one; everyone else's links stay on the real pages.
+  const stage = preview && canPreview(me) ? (route.stage ?? (config ? stageNow(config) : null)) : null;
   // Put the full preview address in the bar (also for `/lab` and the old
   // `?preview=` addresses).
   useEffect(() => {
@@ -279,7 +280,8 @@ export function Site() {
   };
 
   const admin = !!me?.admin;
-  const previewing = preview && admin;
+  const previewer = canPreview(me);
+  const previewing = preview && previewer;
   const mode = shown?.viewingMode;
   // Tabs as visitors see them (at the previewed stage, in a preview): Vote
   // while voting, Results once they're out, and the page being looked at.
@@ -293,11 +295,11 @@ export function Site() {
   ];
 
   const render = (p: Page): ReactNode => {
-    if (preview && !admin) {
+    if (preview && !previewer) {
       return me === undefined ? null : (
         <main className="mx-auto mt-16 max-w-md px-4">
           <div className="cozy-panel space-y-4 p-8 text-center">
-            <p className="font-bold">Previews are for admins.</p>
+            <p className="font-bold">Previews are for admins and reviewers.</p>
             {me ? (
               <a className="cozy-btn primary" href="/" onClick={leavePreview}>
                 Go to the front page
@@ -312,7 +314,7 @@ export function Site() {
       );
     }
     if (p === "lab") {
-      return me === undefined ? null : <LabPage admin={admin} view={labView} chatOpen={chatOpen} onChat={toggleChat} full={stageFull} onFull={setStageFull} onView={showLab} />;
+      return me === undefined ? null : <LabPage allowed={previewer} realVotes={admin} view={labView} chatOpen={chatOpen} onChat={toggleChat} full={stageFull} onFull={setStageFull} onView={showLab} />;
     }
     return (
       <>
@@ -335,7 +337,7 @@ export function Site() {
         )}
         {p === "results" && (
           <main className="mx-auto max-w-7xl px-4 py-6">
-            <ResultsPage me={me} config={shown} preview={previewing && stage === "results"} onHome={go("home")} />
+            <ResultsPage me={me} config={shown} preview={previewing && stage === "results"} realVotes={admin} onHome={go("home")} />
           </main>
         )}
         {p === "chat" && (
@@ -469,9 +471,11 @@ export function Site() {
                   >
                     Lab
                   </a>
-                  <a role="menuitem" href="/admin" className="cozy-row rounded-xl px-2 py-1">
-                    Admin page
-                  </a>
+                  {admin && (
+                    <a role="menuitem" href="/admin" className="cozy-row rounded-xl px-2 py-1">
+                      Admin page
+                    </a>
+                  )}
                   <a
                     role="menuitem"
                     href={paths[page === "lab" ? "home" : page]}

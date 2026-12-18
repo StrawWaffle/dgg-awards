@@ -283,6 +283,7 @@ function loadPosition(): ShowPosition | null {
  * one. The chat column and the numbers update four times a second.
  */
 export function Stage({
+  realVotes = true,
   source,
   emotes,
   chatOpen,
@@ -290,6 +291,8 @@ export function Stage({
   full,
   onFull,
 }: {
+  /** False for reviewers: simulated votes only (the real results are refused to them). */
+  realVotes?: boolean;
   source: Source;
   emotes: string[];
   chatOpen: boolean;
@@ -453,13 +456,15 @@ export function Stage({
   /** Whether there are earlier rounds to show or hide: the final has results, and so do they. */
   const hasEarlier = !!loaded && splitEarlierRounds(loaded).earlier.length > 0;
   /** Real votes, or simulated ones (as on the results preview); simulated while there are none. */
-  const [votes, setVotes] = useState<"real" | "simulated" | null>(null);
+  const [votes, setVotesAny] = useState<"real" | "simulated" | null>(null);
+  const setVotes = (v: "real" | "simulated") => setVotesAny(realVotes ? v : "simulated");
   /** Where the show was before this page loaded (cleared once it's back there). */
   const resume = useRef(loadPosition());
   /** Why the awards aren't on yet, while loading them keeps failing. */
   const [loadNote, setLoadNote] = useState<string | null>(null);
   const tryingAgain = (ms: number) => setLoadNote(`Couldn't load the awards. Trying again in ${Math.round(ms / 1000)} s…`);
   useEffect(() => {
+    if (!realVotes) return setVotes("simulated");
     const asked = URL_SETTINGS.votes;
     if (asked) return setVotes(asked);
     if (resume.current) return setVotes(resume.current.votes);
@@ -1372,6 +1377,7 @@ export function Stage({
     chatOpen,
     frameOn,
     votes,
+    realVotes,
     full,
     settingsOpen,
   };
@@ -1455,7 +1461,7 @@ export function Stage({
         <label className="flex items-center justify-between gap-3">
           Votes
           <select value={votes ?? "real"} onChange={(e) => setVotes(e.currentTarget.value as "real" | "simulated")} className="cozy-input py-1!">
-            <option value="real">Real votes</option>
+            {realVotes && <option value="real">Real votes</option>}
             <option value="simulated">Simulated (made up, never saved)</option>
           </select>
         </label>

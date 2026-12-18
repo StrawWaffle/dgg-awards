@@ -18,6 +18,8 @@ export const usersTable = sqliteTable("users", {
   name: text().notNull(),
   createdDate: text().notNull(),
   admin: int({ mode: "boolean" }).notNull(),
+  /** Sees the previews and the lab, but not the admin page or the real results. */
+  reviewer: int({ mode: "boolean" }).notNull().default(false),
 });
 
 export const sessionsTable = sqliteTable(

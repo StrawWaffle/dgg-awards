@@ -87,6 +87,25 @@ export async function verifySession(token: string) {
   }
 }
 
+/** The session for a token, but only if its user is an admin or a reviewer. */
+export async function verifyReviewerSession(token: string | undefined) {
+  if (!token) {
+    return null;
+  }
+
+  const session = await verifySession(token);
+  if (!session) {
+    return null;
+  }
+
+  const user = await getUser(session.uid);
+  if (!user?.admin && !user?.reviewer) {
+    return null;
+  }
+
+  return session;
+}
+
 /** The session for a token, but only if its user is an admin. */
 export async function verifyAdminSession(token: string | undefined) {
   if (!token) {

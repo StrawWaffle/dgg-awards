@@ -177,6 +177,8 @@ export const userAdminBody = z.union([
   z.object({ uid: z.number().int(), admin: z.boolean() }),
 ]);
 
+export const userReviewerBody = z.object({ uid: z.number().int(), reviewer: z.boolean() });
+
 /** Admins only, or users whose name contains `q`. */
 export const usersQuery = z.object({ q: z.string().trim().min(1).max(40).optional() });
 

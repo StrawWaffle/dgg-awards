@@ -1,11 +1,12 @@
 // The lab page's server side: its music track, the emote names, and the live
-// chat summary for the presentation stage. Experimental; admins only, except
+// chat summary for the presentation stage. Experimental; admins and
+// reviewers only, except
 // the track (it plays for whoever opens the page).
 import { Hono } from "hono";
 import { createBunWebSocket } from "hono/bun";
 import { getCookie } from "hono/cookie";
 import { join } from "node:path";
-import { verifyAdminSession } from "@/lib/auth";
+import { verifyReviewerSession } from "@/lib/auth";
 import { isChatSource, relayFor } from "@/server/lab/chat-relay";
 import { emoteCatalogue, emoteCombos } from "@/server/lab/emotes";
 import { SESSION_COOKIE } from "@/server/middleware";
@@ -26,25 +27,25 @@ export const labRoutes = new Hono()
     serveFile(Bun.file(join(assets, c.req.param("file"))), c.req.header("Range") ?? null),
   )
   .get("/api/lab/emotes", async (c) => {
-    if (!(await verifyAdminSession(getCookie(c, SESSION_COOKIE)))) return c.body(null, 401);
+    if (!(await verifyReviewerSession(getCookie(c, SESSION_COOKIE)))) return c.body(null, 401);
     return c.json([...((await emoteCatalogue())?.keys() ?? [])], 200);
   })
   // Real chat from its busiest moments, for the big screen's simulator (src/lab/replays.ts).
   .get("/api/lab/replay/:id", async (c) => {
-    if (!(await verifyAdminSession(getCookie(c, SESSION_COOKIE)))) return c.body(null, 401);
+    if (!(await verifyReviewerSession(getCookie(c, SESSION_COOKIE)))) return c.body(null, 401);
     const id = c.req.param("id");
     if (!isReplay(id)) return c.body(null, 404);
     return c.body(await Bun.file(join(peaks, `${id}.jsonl`)).text(), 200, { "content-type": "application/x-ndjson; charset=utf-8" });
   })
   // The emotes drawn differently beside others (GIGACHAD BLADE), from emotes.css.
   .get("/api/lab/emote-combos", async (c) => {
-    if (!(await verifyAdminSession(getCookie(c, SESSION_COOKIE)))) return c.body(null, 401);
+    if (!(await verifyReviewerSession(getCookie(c, SESSION_COOKIE)))) return c.body(null, 401);
     return c.json(await emoteCombos(), 200);
   })
   .get(
     "/api/lab/chat",
     async (c, next) => {
-      if (!(await verifyAdminSession(getCookie(c, SESSION_COOKIE)))) return c.body(null, 401);
+      if (!(await verifyReviewerSession(getCookie(c, SESSION_COOKIE)))) return c.body(null, 401);
       await next();
     },
     // `?source=`: omnichat (the default), gum (a test channel) or dgg.

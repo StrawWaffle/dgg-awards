@@ -31,6 +31,12 @@ export const stagePages: { page: StagePage; label: string }[] = [
   { page: "2025", label: "2025 results" },
 ];
 
+/**
+ * Who can preview the site and open the lab: admins, and reviewers (who
+ * don't get the admin page or the real results).
+ */
+export const canPreview = (me: { admin: boolean; reviewer?: boolean } | null | undefined) => !!me && (me.admin || !!me.reviewer);
+
 /** A preview's address. */
 export const previewPath = (page: StagePage | "lab", stage: Stage) =>
   page === "lab" ? "/preview/lab" : `/preview/${stage}${page === "home" ? "" : `/${page}`}`;

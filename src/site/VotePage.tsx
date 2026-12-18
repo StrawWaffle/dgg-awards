@@ -9,7 +9,7 @@ import { cssVar } from "@/lab/sketch";
 import { type Chatter, Final, MatchCard, TopTen } from "@/lab/RankChatters";
 import { isChatterAward } from "@/lib/dgger";
 import { inARound, nextOpening, votableNow, windowOf } from "@/lib/rounds";
-import { type Stage, votingStages } from "@/lib/previews";
+import { type Stage, canPreview, votingStages } from "@/lib/previews";
 import type { Places } from "@/lib/voting";
 import type { Me, SiteConfig } from "@/site/Site";
 import { PointsTutorial, RankedTutorial } from "@/site/VoteTutorial";
@@ -88,7 +88,8 @@ export function VotePage({
   /** In a preview, the stage previewed: a round's stage shows that round's awards; the main vote, the rest. */
   previewStage?: Stage | null;
 }) {
-  const admin = !!me?.admin;
+  // Admins and reviewers: they preview, and read nominees and profiles from the admin routes.
+  const admin = canPreview(me);
   const now = Date.now();
   const start = seconds(config?.startTime);
   const rounds = config?.rounds ?? [];
@@ -229,7 +230,7 @@ function Ballot({
     emote: n.emote,
     image: n.image,
     // Admins (and previews) read profiles from the admin route; voters from the award's.
-    profile: me?.admin ? `/api/admin/dgg-profile/${encodeURIComponent(n.title)}` : `/api/nominees/${encodeURIComponent(a.id)}/${encodeURIComponent(n.id)}/profile`,
+    profile: canPreview(me) ? `/api/admin/dgg-profile/${encodeURIComponent(n.title)}` : `/api/nominees/${encodeURIComponent(a.id)}/${encodeURIComponent(n.id)}/profile`,
   });
   // The how-it-works steps passed this visit (VoteTutorial.tsx).
   const [explained, setExplained] = useState<Set<"ranked" | "points">>(new Set());
@@ -553,7 +554,7 @@ function Ballot({
               {award.points && (
                 <PointsBallot
                   award={award}
-                  admin={!!me?.admin}
+                  admin={canPreview(me)}
                   preview={preview}
                   mine={mine ? (places[award.id] ?? mine.map((id) => [id])) : null}
                   canCast={!!me || preview}

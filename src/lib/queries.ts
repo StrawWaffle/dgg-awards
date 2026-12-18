@@ -281,6 +281,14 @@ export async function setAdmin(uid: number, admin: boolean) {
   await ok(await client.api.admin.user.$patch({ json: { uid, admin } }), "Couldn't change that");
 }
 
+export async function fetchReviewers() {
+  return parseResponse(client.api.admin.reviewers.$get());
+}
+
+export async function setReviewer(uid: number, reviewer: boolean) {
+  await ok(await client.api.admin.reviewer.$patch({ json: { uid, reviewer } }), "Couldn't change that");
+}
+
 // Third-party lookups, not our API.
 
 export async function fetchStreamableData(shortcode?: string) {

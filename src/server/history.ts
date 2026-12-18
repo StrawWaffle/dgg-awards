@@ -17,6 +17,7 @@ import {
   getNominees,
   getUndoOf,
   getUser,
+  searchUsers,
   insertCategory,
   insertHistory,
   insertNominee,
@@ -29,6 +30,7 @@ import {
   setNomineeMedia,
   setSetting,
   setUserAdmin,
+  setUserReviewer,
 } from "@/lib/data/driver";
 import type { HistoryAction, HistoryKind } from "@/lib/data/schema";
 import { adminUsernames } from "@/server/routes/auth";
@@ -112,6 +114,8 @@ export async function record(actor: Actor, change: Change) {
   if (change.action === "update" && before && after) {
     const keys = changedKeys(before, after);
     if (keys.length === 0) return null;
+    // Whose role changed stays in the entry, or undo can't tell.
+    if (change.kind === "admin" && "uid" in after) keys.push("uid");
     before = pick(before, keys);
     after = pick(after, keys);
   }
@@ -273,9 +277,17 @@ export async function undo(id: number, actor: Actor, force = false): Promise<num
     }
 
     case "admin": {
-      const uid = Number(after.uid ?? before.uid);
+      // Entries from before 2026-12-18 lost the uid: found by name instead.
+      const uid = Number(after.uid ?? before.uid ?? (await searchUsers(entry.label)).find((u) => u.name === entry.label)?.uid);
       const user = await getUser(uid);
       if (!user) throw new UndoConflict("That user is gone.");
+      // Made or removed as a reviewer.
+      if ("reviewer" in before) {
+        check({ uid, reviewer: user.reviewer });
+        const reviewer = Boolean(before.reviewer);
+        await setUserReviewer(uid, reviewer);
+        return record(actor, { ...base, action: "update", before: { uid, reviewer: user.reviewer }, after: { uid, reviewer } });
+      }
       check({ uid, admin: user.admin });
       const admin = Boolean(before.admin);
       if (!admin && uid === actor.uid) throw new UndoConflict("You can't remove yourself.");

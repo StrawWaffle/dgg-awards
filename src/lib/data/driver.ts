@@ -64,6 +64,15 @@ export async function getAdmins() {
     .orderBy(asc(schema.usersTable.name));
 }
 
+/** Everyone who is a reviewer, by name. */
+export async function getReviewers() {
+  return await db
+    .select()
+    .from(schema.usersTable)
+    .where(eq(schema.usersTable.reviewer, true))
+    .orderBy(asc(schema.usersTable.name));
+}
+
 /** Up to 20 users whose name contains `q` (any case). */
 export async function searchUsers(q: string) {
   const pattern = `%${q.replace(/[\\%_]/g, (ch) => `\\${ch}`)}%`;
@@ -918,6 +927,13 @@ export async function setUserAdmin(uid: User["uid"], admin: boolean) {
   await db
     .update(schema.usersTable)
     .set({ admin })
+    .where(eq(schema.usersTable.uid, uid));
+}
+
+export async function setUserReviewer(uid: User["uid"], reviewer: boolean) {
+  await db
+    .update(schema.usersTable)
+    .set({ reviewer })
     .where(eq(schema.usersTable.uid, uid));
 }
 

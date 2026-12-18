@@ -32,7 +32,8 @@ Voting and results site for the yearly destiny.gg community awards (DGG Awards).
 - `src/index.tsx`: Bun serves two HTML pages, `site.html` (the public site at `/`, `/vote`, `/results`, `/chat`, `/2025`, and the admins' previews under `/preview/<stage>/<page>`, with the lab at `/preview/lab`; `/lab` leads there) and `admin.html` (`/admin`), and passes everything else to the Hono app. The admin page and the lab check for an admin themselves, and the server refuses every `/api/admin` request from anyone else. It also resumes interrupted clip jobs at start.
 - `src/server/`
   - `app.tsx` assembles the API, `/robots.txt`, `/Media/*` (bundled images in `src/media`), `/files/*` (locally stored clips) and `/error`.
-  - `routes/auth.ts` (destiny.gg OAuth, `/api/me`), `routes/public.ts` (nominees, voting, results) and `routes/admin.ts` (everything under `/api/admin`, admin-only via `.use(requireAdmin)`: register new routes **after** that line).
+  - `routes/auth.ts` (destiny.gg OAuth, `/api/me`), `routes/public.ts` (nominees, voting, results) and `routes/admin.ts` (everything under `/api/admin`, admin-only via `.use(requireAdmin)`: register new routes **after** that line; the two routes before it, `/nominees` and `/dgg-profile/:name`, are open to reviewers through `requireReviewer`).
+  - **Reviewers** (`users.reviewer`, set in Admin → Admins): the previews, the year in chat (read only) and the lab, with simulated votes only; never the admin page, the real results or any write. `canPreview(me)` in `src/lib/previews.ts` on the site, `verifyReviewerSession`/`requireReviewer` on the server.
   - `schemas.ts`: Zod schemas for every input. They check shape only; data quality is `src/lib/nominee-checks.ts`.
   - `clips.ts`: the clip pipeline (yt-dlp section download, ffmpeg, thumbnails; a one-at-a-time background queue whose state lives on the nominee).
   - `storage.ts`: R2 when all five `R2_*` settings are set, otherwise local `MEDIA_DIR`.

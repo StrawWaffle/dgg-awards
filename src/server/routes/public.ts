@@ -25,7 +25,7 @@ import { effectiveStyle, placesToRanks, validPlaces, withEffectiveStyles } from 
 import { categoriesWithMediaUrls, withMediaUrls } from "@/server/present";
 import { storage } from "@/server/storage";
 import { getCookie } from "hono/cookie";
-import { verifyAdminSession } from "@/lib/auth";
+import { verifyAdminSession, verifyReviewerSession } from "@/lib/auth";
 import {
   SESSION_COOKIE,
   type SessionEnv,
@@ -151,13 +151,13 @@ export const publicRoutes = new Hono<SessionEnv>()
   )
 
   // The year in DGG chat (src/server/chat-review.ts): public with the
-  // results, and for admins with ?preview=1. Served from here rather than
+  // results, and for admins and reviewers with ?preview=1. Served from here rather than
   // bundled into the page, so it stays out of sight until then.
   .get("/api/chat-review", zValidator("query", resultsQuery, rejectInvalid), async (c) => {
     const config = await getConfig();
     const preview =
       c.req.valid("query").preview === "1" &&
-      (await verifyAdminSession(getCookie(c, SESSION_COOKIE))) !== null;
+      (await verifyReviewerSession(getCookie(c, SESSION_COOKIE))) !== null;
     if (config.viewingMode !== "reviewing" && !preview) return c.body(null, 401);
     const review = await getChatReview("2026");
     if (!review) return c.body(null, 404);

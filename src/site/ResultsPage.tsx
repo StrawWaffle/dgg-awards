@@ -11,15 +11,19 @@ type Tally = { voters: number; ballots: number; days: { day: string; voters: num
  * preview (`/preview/results/results`), with real votes or simulated ones
  * (made up in the browser, never saved); without it they see what visitors
  * see. With them, the tally: how many voted, and per day (counts only).
+ * Reviewers' previews have simulated votes only (`realVotes` false).
  * In a preview, `config` is the previewed stage's.
  */
 export function ResultsPage({
   me,
   config,
   preview,
+  realVotes = true,
   onHome,
 }: {
   me: Me | undefined;
+  /** False for reviewers: a preview shows simulated votes, never the real ones. */
+  realVotes?: boolean;
   config: SiteConfig | null;
   preview: boolean;
   onHome: (e: React.MouseEvent) => void;
@@ -30,6 +34,11 @@ export function ResultsPage({
 
   useEffect(() => {
     if (!config || me === undefined || !published) return;
+    if (preview && !realVotes) {
+      setTally(null);
+      setSimulated(true);
+      return;
+    }
     fetch(`/api/vote/tally${preview ? "?preview=1" : ""}`)
       .then((r) => (r.ok ? r.json() : null))
       .then((t: Tally | null) => {
@@ -38,7 +47,7 @@ export function ResultsPage({
         setSimulated(preview && (t?.ballots ?? 0) === 0);
       })
       .catch(() => setSimulated(preview));
-  }, [config, me, published, preview]);
+  }, [config, me, published, preview, realVotes]);
 
   if (!config || me === undefined) return <div className="cozy-panel p-8">Loading…</div>;
   if (!published) {
@@ -60,10 +69,14 @@ export function ResultsPage({
         <div className="cozy-panel flex flex-wrap items-center gap-3 px-5 py-3" style={{ background: "var(--highlight)" }}>
           <span className="cozy-chip coral">Preview</span>
           <span className="font-semibold">The results page as it'll look once results are out.</span>
-          <label className="ml-auto flex items-center gap-2 font-bold">
-            <input type="checkbox" checked={simulated} onChange={(e) => setSimulated(e.currentTarget.checked)} />
-            Simulated votes
-          </label>
+          {realVotes ? (
+            <label className="ml-auto flex items-center gap-2 font-bold">
+              <input type="checkbox" checked={simulated} onChange={(e) => setSimulated(e.currentTarget.checked)} />
+              Simulated votes
+            </label>
+          ) : (
+            <span className="ml-auto font-bold">Simulated votes</span>
+          )}
         </div>
       )}
       <Summary

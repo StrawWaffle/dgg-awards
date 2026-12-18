@@ -4,6 +4,7 @@ import {
   deleteNominee,
   backupDatabase,
   getAdmins,
+  getReviewers,
   getCategoryFlags,
   getCategoryNominees,
   nomineeHasVotes,
@@ -27,6 +28,7 @@ import {
   updateCategory,
   updateNominee,
   setUserAdmin,
+  setUserReviewer,
 } from "@/lib/data/driver";
 import { adminUsernames } from "@/server/routes/auth";
 import {
@@ -70,7 +72,7 @@ import { libraryFile, listLibrary } from "@/server/library";
 import { RestoreError, restoreDatabase, snapshotDatabase } from "@/lib/data/driver";
 import { decryptBackup, isEncryptedBackup, isSqlite } from "@/lib/backup-crypto";
 import { backupDatabaseOffsite, backupMediaOffsite, offsiteEnabled, offsiteStatus } from "@/server/backups";
-import { type SessionEnv, rejectInvalid, requireAdmin, zValidator } from "@/server/middleware";
+import { type SessionEnv, rejectInvalid, requireAdmin, requireReviewer, zValidator } from "@/server/middleware";
 import {
   announcerUpload,
   advanceBody,
@@ -103,6 +105,7 @@ import {
   historyQuery,
   undoBody,
   userAdminBody,
+  userReviewerBody,
   usersQuery,
   votesQuery,
 } from "@/server/schemas";
@@ -114,9 +117,43 @@ const actor = (c: { get(key: "session"): { uid: number } }) => actorFor(c.get("s
 const backToAdmin = () =>
   new Response(null, { status: 302, headers: [["Location", "/admin"]] });
 
-// Every route here requires an admin session. Register new routes after the
-// .use() line, or they won't be protected.
+// Every route here requires an admin session, except the first two, which
+// reviewers can use too (the previews and the lab read them). Register new
+// routes after the .use() line, or they won't be protected.
 export const adminRoutes = new Hono<SessionEnv>()
+  // Every award with its nominees, hidden ones included: the editor, and the
+  // previews and lab for admins and reviewers.
+  .get("/nominees", requireReviewer, async (c) => {
+    const config = await getConfig();
+    const flags = await getCategoryFlags();
+    const categories = categoriesWithMediaUrls(
+      withEffectiveStyles(await getNominees({ includeHidden: true, admin: true }), config.defaultVotingStyle),
+    );
+    return c.json(
+      categories.map((cat) => ({
+        ...cat,
+        hidden: flags.get(cat.id)?.hidden ?? false,
+        hasVotes: flags.get(cat.id)?.hasVotes ?? false,
+        announcerFileUrl: cat.announcerKey ? storage.url(cat.announcerKey) : null,
+      })),
+      200,
+    );
+  })
+  // A chatter's destiny.gg membership card, for filling in a nominee.
+  .get("/dgg-profile/:name", requireReviewer, async (c) => {
+    const name = c.req.param("name");
+    if (!DGG_NAME.test(name)) {
+      return c.body(null, 400);
+    }
+    try {
+      const profile = await cachedDggProfile(name);
+      return profile ? c.json(profile, 200) : c.body(null, 404);
+    } catch (error) {
+      console.error(error);
+      return c.body(null, 502);
+    }
+  })
+
   .use(requireAdmin)
 
   /**
@@ -531,42 +568,12 @@ export const adminRoutes = new Hono<SessionEnv>()
     return c.json({ announcerFileUrl: storage.url(key) }, 200);
   })
 
-  .get("/nominees", async (c) => {
-    const config = await getConfig();
-    const flags = await getCategoryFlags();
-    const categories = categoriesWithMediaUrls(
-      withEffectiveStyles(await getNominees({ includeHidden: true, admin: true }), config.defaultVotingStyle),
-    );
-    return c.json(
-      categories.map((cat) => ({
-        ...cat,
-        hidden: flags.get(cat.id)?.hidden ?? false,
-        hasVotes: flags.get(cat.id)?.hasVotes ?? false,
-        announcerFileUrl: cat.announcerKey ? storage.url(cat.announcerKey) : null,
-      })),
-      200,
-    );
-  })
   // Everything wrong with the nominees, for the admin editor. Problems come
   // from src/lib/nominee-checks.ts; the year from the awardYear setting.
   .get("/checks", async (c) => {
     const config = await getConfig();
     const year = config.awardYear ? Number(config.awardYear) : undefined;
     return c.json(checkAwards(await getNominees({ admin: true }), year), 200);
-  })
-  // A chatter's destiny.gg membership card, for filling in a nominee.
-  .get("/dgg-profile/:name", async (c) => {
-    const name = c.req.param("name");
-    if (!DGG_NAME.test(name)) {
-      return c.body(null, 400);
-    }
-    try {
-      const profile = await cachedDggProfile(name);
-      return profile ? c.json(profile, 200) : c.body(null, 404);
-    } catch (error) {
-      console.error(error);
-      return c.body(null, 502);
-    }
   })
   /**
    * The admins, or with ?q= the users whose name matches. `fromEnv`: listed
@@ -598,6 +605,25 @@ export const adminRoutes = new Hono<SessionEnv>()
         label: user.name,
         before: { uid, admin: user.admin },
         after: { uid, admin },
+      });
+    }
+    return c.body(null, 200);
+  })
+
+  /** The reviewers: they see the previews and the lab, nothing else of this page. */
+  .get("/reviewers", async (c) => c.json(await getReviewers(), 200))
+  .patch("/reviewer", zValidator("json", userReviewerBody, rejectInvalid), async (c) => {
+    const { uid, reviewer } = c.req.valid("json");
+    const user = await getUser(uid);
+    if (!user) return c.text("Nobody with that id has signed in.", 404);
+    await setUserReviewer(uid, reviewer);
+    if (user.reviewer !== reviewer) {
+      await record(await actor(c), {
+        kind: "admin",
+        action: "update",
+        label: user.name,
+        before: { uid, reviewer: user.reviewer },
+        after: { uid, reviewer },
       });
     }
     return c.body(null, 200);
