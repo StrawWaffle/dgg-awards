@@ -2,7 +2,8 @@
 // plan): days run midnight to midnight Miami time.
 //   DGGer wildcards   23 Dec
 //   DGGer Group A–E   26, 27, 28, 29, 30 Dec, one a day
-//   main vote + final 1–7 Jan 2027 (rinlux is asking crispy; the reveal on stream after)
+//   main vote + final 4–8 Jan 2027 (rinlux, 2026-12-19; maybe closing on the 7th;
+//                     the reveal on stream on the 9th)
 // Sets the dates only: the mode stays as it is (locked until an admin opens
 // voting). Each change is recorded in the History, so it can be undone there,
 // and the dates can be changed in Settings and Rounds as usual.
@@ -23,7 +24,7 @@ const awards: [string, { opensAt: number; closesAt: number }][] = [
   [DGGER.wildcards, day("2026-12-23")],
   ...DGGER.groups.map((id, i) => [id, day(`2026-12-${26 + i}`)] as [string, { opensAt: number; closesAt: number }]),
 ];
-const main = span("2027-01-01", "2027-01-07");
+const main = span("2027-01-04", "2027-01-08");
 
 for (const [id, want] of awards) {
   const c = await getCategory(id);
