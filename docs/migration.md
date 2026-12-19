@@ -129,7 +129,8 @@ How it differs from R2:
 | `DGG_CLIENT_ID`, `DGG_CLIENT_SECRET`, `DGG_REDIRECT` | A destiny.gg app (https://www.destiny.gg/profile/developer), redirect `https://<your site>/oauth` |
 | `DGG_ORIGIN` | `https://www.destiny.gg` |
 | `AUTH_SECRET` | Any long random string. Signs sessions. |
-| `ADMIN_USERNAMES` | Comma-separated destiny.gg names that become admins on sign-in |
+| `ADMIN_DGG_USER_IDS` | Comma-separated destiny.gg user ids (the uid on Admin → Admins) that become admins on sign-in |
+| `ADMIN_USERNAMES` | Old: destiny.gg names, used only while `ADMIN_DGG_USER_IDS` is empty |
 | `R2_*` | Optional: your bucket for clips (see Media above). All five, or none for the server's disk. |
 | `CLOUDFLARE_TUNNEL_TOKEN` | Optional: to publish through a Cloudflare tunnel |
 | `RCLONE_CONFIG_GDRIVE_*` | Off-site backups (above) |

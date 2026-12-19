@@ -19,6 +19,7 @@ import type {
 } from "@/lib/types";
 import { SESSION_COOKIE, requireSession } from "@/server/middleware";
 import { type DggProfile, fetchDggProfile } from "@/server/dgg-profile";
+import { envAdminWarnings, isEnvAdmin, parseEnvAdmins } from "@/server/env-admins";
 
 /** Signed-in people's own destiny.gg profiles, kept 10 minutes. */
 const profiles = new Map<string, { at: number; profile: DggProfile | null }>();
@@ -31,13 +32,12 @@ const dgg_origin = env("DGG_ORIGIN", "https://www.destiny.gg");
 // server reaches the provider at another address, e.g. the dev/dgg-oauth
 // stand-in inside Docker.
 const authorize_origin = env("DGG_AUTHORIZE_ORIGIN", dgg_origin);
-// Comma-separated DGG usernames that become admins when they sign in.
-export const adminUsernames = new Set(
-  env("ADMIN_USERNAMES", "")
-    .split(",")
-    .map((name) => name.trim().toLowerCase())
-    .filter(Boolean),
-);
+// Who becomes admin at sign-in: ADMIN_DGG_USER_IDS, or while that's unset,
+// ADMIN_USERNAMES (see env-admins.ts).
+export const envAdmins = parseEnvAdmins(process.env.ADMIN_DGG_USER_IDS, process.env.ADMIN_USERNAMES);
+for (const warning of envAdminWarnings(process.env.ADMIN_DGG_USER_IDS, process.env.ADMIN_USERNAMES)) {
+  console.warn(warning);
+}
 
 const sessionCookie = {
   httpOnly: true,
@@ -75,7 +75,7 @@ export const authRoutes = new Hono()
     const secret = sha256hex(client_secret);
     const code_challenge = btoa(sha256hex(verifier + secret));
 
-    setCookie(c, "state", state, { path: "/", sameSite: "Lax" });
+    setCookie(c, "state", state, { ...sessionCookie, maxAge: 600 });
     // Back to the page that sent you here (?next=/admin), once signed in.
     setCookie(c, NEXT_COOKIE, safeNext(c.req.query("next")), { path: "/", sameSite: "Lax", httpOnly: true, maxAge: 600 });
     await insertState({ id: state, verifier });
@@ -130,6 +130,7 @@ export const authRoutes = new Hono()
     }
 
     await deleteState(state);
+    deleteCookie(c, "state", { path: "/" });
     const oauthData: DggOauthTokenResponse = await oauthResponse.json();
     if ("error" in oauthData) {
       console.error(
@@ -162,7 +163,7 @@ export const authRoutes = new Hono()
         admin: false,
       });
     }
-    if (!existing?.admin && adminUsernames.has(userInfo.nick.toLowerCase())) {
+    if (!existing?.admin && isEnvAdmin(envAdmins, { uid: userInfo.userId, name: userInfo.nick })) {
       await setUserAdmin(userInfo.userId, true);
     }
 

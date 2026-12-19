@@ -33,7 +33,8 @@ import {
   setUserReviewer,
 } from "@/lib/data/driver";
 import type { HistoryAction, HistoryKind } from "@/lib/data/schema";
-import { adminUsernames } from "@/server/routes/auth";
+import { envAdmins } from "@/server/routes/auth";
+import { envAdminSetting, isEnvAdmin } from "@/server/env-admins";
 
 export type Actor = { uid: number | null; name: string };
 /** A picture an import gave a nominee that was already there: `from` is what it had. */
@@ -291,8 +292,8 @@ export async function undo(id: number, actor: Actor, force = false): Promise<num
       check({ uid, admin: user.admin });
       const admin = Boolean(before.admin);
       if (!admin && uid === actor.uid) throw new UndoConflict("You can't remove yourself.");
-      if (!admin && adminUsernames.has(user.name.toLowerCase())) {
-        throw new UndoConflict(`${user.name} is in ADMIN_USERNAMES. Remove them there first.`);
+      if (!admin && isEnvAdmin(envAdmins, user)) {
+        throw new UndoConflict(`${user.name} is in ${envAdminSetting(envAdmins)}. Remove them there first.`);
       }
       await setUserAdmin(uid, admin);
       return record(actor, { ...base, action: "update", before: { uid, admin: user.admin }, after: { uid, admin } });

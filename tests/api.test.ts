@@ -168,7 +168,11 @@ describe("sign-in", () => {
     expect(loc.searchParams.get("code_challenge_method")).toBe("S256");
     expect(loc.searchParams.get("code_challenge")).toBeTruthy();
     expect(loc.searchParams.get("state")).toMatch(/^[0-9a-f]{32}$/);
-    expect(res.headers.getSetCookie().join()).toContain("state=");
+    const state = res.headers.getSetCookie().find((c) => c.startsWith("state="));
+    expect(state).toBeTruthy();
+    // Only the server reads it.
+    expect(state).toMatch(/HttpOnly/i);
+    expect(state).toMatch(/SameSite=Lax/i);
   });
 
   test("oauth callback without state cookie goes to the error page", async () => {

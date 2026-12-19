@@ -33,7 +33,7 @@ export function AdminsTab() {
               <span className="text-xs text-neutral-500">uid {u.uid}</span>
               <span className="grow" />
               {u.fromEnv ? (
-                <span className="text-xs text-neutral-500">Set in ADMIN_USERNAMES</span>
+                <span className="text-xs text-neutral-500">Set in the server's .env</span>
               ) : u.uid === me.data?.uid ? (
                 <span className="text-xs text-neutral-500">You</span>
               ) : (
@@ -51,8 +51,8 @@ export function AdminsTab() {
           ))}
         </ul>
         <p className="border-t border-neutral-200 px-4 py-3 text-xs text-neutral-500">
-          People listed in ADMIN_USERNAMES (in the server's .env) become admin every time they sign in, so they can
-          only be removed there.
+          People listed in ADMIN_DGG_USER_IDS (destiny.gg user ids, in the server's .env; ADMIN_USERNAMES while no ids
+          are set) become admin every time they sign in, so they can only be removed there.
         </p>
       </section>
 

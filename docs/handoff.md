@@ -250,6 +250,7 @@ Items 9 and 13 (deployed 2026-11-21, commit e6b6649):
 - Cloudflare dashboard route: `dgg-awards` → `http://app:3000`.
 - It's set up for 2026 and **locked** (see "At a glance"). Admins switch modes under Settings in `/admin`.
 - `ADMIN_USERNAMES` in `.env` has StrawWaffle, RiN_LuX, JaydrVernanda and bing. Anyone on that list becomes admin when they sign in.
+- **Admins by destiny.gg user id** (branch `admin-ids`, 2026-12-19, not deployed): `ADMIN_DGG_USER_IDS` (comma-separated `userId`s from `/api/userinfo`, the "uid" on Admin → Admins) replaces `ADMIN_USERNAMES`, because a freed name could be taken by someone else. While it's empty the names still count and the log warns; once it's set the names are ignored (`src/server/env-admins.ts`). Admins already flagged in the database stay admins either way, so nobody is locked out by the deploy. To switch: copy the four uids from Admin → Admins into `ADMIN_DGG_USER_IDS` in the Komodo stack's `.env`, then remove `ADMIN_USERNAMES`. Same branch: the OAuth `state` cookie is now HttpOnly (and Secure in production, SameSite=Lax, 10 minutes, cleared after sign-in); no page script read it.
 - Crawlers and AI indexing are blocked through `robots.txt` (with 25 AI bots named), a meta robots tag and an `X-Robots-Tag` header on images. Cloudflare's "Block AI bots" toggle was suggested but not confirmed as turned on.
 - The live site is shared with rinlux for review (the lab included).
 

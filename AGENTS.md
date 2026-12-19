@@ -58,7 +58,7 @@ Push `main`. A GitHub webhook makes Komodo pull, rebuild the image and restart `
 - `/admin` answers 200 (the page checks for an admin itself) and `/api/admin/checks` answers 401 when signed out
 - `/signin` redirects to www.destiny.gg
 
-The live `.env` holds the real DGG OAuth app, `AUTH_SECRET`, the tunnel token, `ADMIN_USERNAMES` and the five `R2_*` settings (see `.env.example` for names). The live `.env` is kept in the Komodo stack `dgg-awards`, not on disk in a checkout. Its database is `/data` in `dgg-awards-app-1`: a bind mount on the server (`AWARDS_DATA`), the `awards_data` volume locally.
+The live `.env` holds the real DGG OAuth app, `AUTH_SECRET`, the tunnel token, `ADMIN_DGG_USER_IDS` (destiny.gg user ids; `ADMIN_USERNAMES`, by name, counts only while it's empty, with a warning in the log) and the five `R2_*` settings (see `.env.example` for names). The live `.env` is kept in the Komodo stack `dgg-awards`, not on disk in a checkout. Its database is `/data` in `dgg-awards-app-1`: a bind mount on the server (`AWARDS_DATA`), the `awards_data` volume locally.
 
 ## Testing
 

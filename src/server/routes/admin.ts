@@ -30,7 +30,8 @@ import {
   setUserAdmin,
   setUserReviewer,
 } from "@/lib/data/driver";
-import { adminUsernames } from "@/server/routes/auth";
+import { envAdmins } from "@/server/routes/auth";
+import { envAdminSetting, isEnvAdmin } from "@/server/env-admins";
 import {
   UndoConflict,
   actorFor,
@@ -578,13 +579,14 @@ export const adminRoutes = new Hono<SessionEnv>()
   })
   /**
    * The admins, or with ?q= the users whose name matches. `fromEnv`: listed
-   * in ADMIN_USERNAMES, so made admin again at every sign-in.
+   * in ADMIN_DGG_USER_IDS (or ADMIN_USERNAMES), so made admin again at every
+   * sign-in.
    */
   .get("/users", zValidator("query", usersQuery, rejectInvalid), async (c) => {
     const { q } = c.req.valid("query");
     const users = q ? await searchUsers(q) : await getAdmins();
     return c.json(
-      users.map((u) => ({ ...u, fromEnv: adminUsernames.has(u.name.toLowerCase()) })),
+      users.map((u) => ({ ...u, fromEnv: isEnvAdmin(envAdmins, u) })),
       200,
     );
   })
@@ -593,8 +595,8 @@ export const adminRoutes = new Hono<SessionEnv>()
     if (!admin) {
       if (uid === c.get("session").uid) return c.text("You can't remove yourself.", 400);
       const user = await getUser(uid);
-      if (user && adminUsernames.has(user.name.toLowerCase())) {
-        return c.text(`${user.name} is in ADMIN_USERNAMES. Remove them there first.`, 409);
+      if (user && isEnvAdmin(envAdmins, user)) {
+        return c.text(`${user.name} is in ${envAdminSetting(envAdmins)}. Remove them there first.`, 409);
       }
     }
     const user = await getUser(uid);
