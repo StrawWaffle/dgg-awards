@@ -11,7 +11,9 @@ are picked here by hand. Left out on purpose:
 - raw messages that are NSFW, NSFL, about real-world harm, or slurs (several
   "longest greentexts", combo-breaking messages and ban reasons)
 - links to Discord uploads (they expire), NSFW links, and most other links
-- artefacts: "@moderation" tagging "muted", and "Emote" as a tagged nick
+- artefacts: "@moderation" tagging "muted", and "Emote" as a tagged nick.
+  The archive's report leaves out "@moderation", "@system" and "_anon$" itself
+  since 19 Dec 2026; SKIP still drops them from an older report.
 Captions are for this year's numbers: rewrite them for the next report.
 """
 import json
@@ -137,7 +139,7 @@ names_cards = [
 ]
 
 # ---- Who tagged whom
-SKIP = {"@moderation", "Emote", "muted"}
+SKIP = {"@moderation", "@system", "_anon$", "Emote", "muted"}
 seen = set()
 duos = []
 for p in pairs:
