@@ -110,6 +110,15 @@ export function TitleCard({ award, index, count }: { award: ShowAward; index: nu
  * its picture whole. Kept short enough that all of it fits the show's box.
  */
 export function RecapCard({ entry, index, count, onPlay }: { entry: Nominee; index: number; count: number; onPlay: (clip: Clip) => void }) {
+  const picture = entry.image && (
+    <RetryImg
+      src={entry.image}
+      alt=""
+      className="mx-auto max-h-[24vh] max-w-full rounded-[16px] border-2 object-contain"
+      style={{ borderColor: "var(--panel-border)" }}
+      fallback={null}
+    />
+  );
   return (
     <div className="cozy-panel space-y-3 p-5 text-center">
       <div className="flex flex-wrap items-center justify-center gap-2">
@@ -124,19 +133,24 @@ export function RecapCard({ entry, index, count, onPlay }: { entry: Nominee; ind
           {entry.description}
         </p>
       )}
-      {entry.image && (
-        <RetryImg
-          src={entry.image}
-          alt=""
-          className="mx-auto max-h-[24vh] max-w-full rounded-[16px] border-2 object-contain"
-          style={{ borderColor: "var(--panel-border)" }}
-          fallback={null}
-        />
-      )}
-      {entry.clip && (
-        <button type="button" className="cozy-btn primary" onClick={() => onPlay(entry.clip!)}>
-          <PlayIcon /> Play it
+      {/* With something to play, the picture is the button (or a button of its own without one). */}
+      {entry.clip ? (
+        <button type="button" className={picture ? "relative mx-auto block w-fit cursor-pointer" : "cozy-btn primary"} onClick={() => onPlay(entry.clip!)} aria-label={`Play ${entry.title}`}>
+          {picture ? (
+            <>
+              {picture}
+              <span className="absolute right-3 bottom-3 flex h-11 w-11 items-center justify-center rounded-full" style={{ background: "var(--coral)", color: "white" }}>
+                <PlayIcon className="h-5 w-5" />
+              </span>
+            </>
+          ) : (
+            <>
+              <PlayIcon /> Play it
+            </>
+          )}
         </button>
+      ) : (
+        picture
       )}
     </div>
   );
