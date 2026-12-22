@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { type Timing, nextOpening, openPart, roundNow, roundsOf, votableNow } from "@/lib/rounds";
+import { type Timing, nextOpening, openPart, roundNow, roundsOf, shownNow, votableNow } from "@/lib/rounds";
 
 const site = { viewingMode: "voting", startTime: "1000", endTime: "2000" };
 const main: Timing = { id: "ally", nominees: 3 };
@@ -24,6 +24,24 @@ describe("votableNow", () => {
   });
   test("nothing outside voting mode", () => {
     expect(votableNow([main, wild], { ...site, viewingMode: "locked" }, 150)).toEqual([]);
+  });
+});
+
+describe("shownNow: whose nominees visitors may see", () => {
+  const bonus: Timing = { id: "bonus", nominees: 1, showcase: true };
+  const shown = (now: number, mode = "voting") => shownNow([main, wild, group, final, bonus], { ...site, viewingMode: mode }, now).map((a) => a.id);
+  test("in voting mode, not the awards that open later", () => {
+    expect(shown(50)).toEqual([]);
+    expect(shown(150)).toEqual(["wild"]);
+    expect(shown(250)).toEqual(["wild"]);
+    expect(shown(350)).toEqual(["wild", "g"]);
+    expect(shown(1500)).toEqual(["ally", "wild", "g", "final"]);
+  });
+  test("an award with no dates anywhere stays out", () => {
+    expect(shownNow([main], { viewingMode: "voting" }, 1500)).toEqual([]);
+  });
+  test("other modes show them all", () => {
+    expect(shown(50, "reviewing")).toEqual(["ally", "wild", "g", "final", "bonus"]);
   });
 });
 

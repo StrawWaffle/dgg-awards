@@ -19,7 +19,7 @@ import {
   userVoteExists,
 } from "@/lib/data/driver";
 import { nowS } from "@/lib/util";
-import { roundsOf, votableNow } from "@/lib/rounds";
+import { roundsOf, shownNow, votableNow } from "@/lib/rounds";
 import { isChatterAward } from "@/lib/dgger";
 import { effectiveStyle, placesToRanks, validPlaces, withEffectiveStyles } from "@/lib/voting";
 import { categoriesWithMediaUrls, withMediaUrls } from "@/server/present";
@@ -61,7 +61,10 @@ export const publicRoutes = new Hono<SessionEnv>()
     if (config.viewingMode === "locked") {
       return c.text("locked", 200);
     }
-    return c.json(categoriesWithMediaUrls(withEffectiveStyles(await getNominees(), config.defaultVotingStyle)), 200);
+    // Not the awards that open later: their nominees may still be drafts.
+    const shown = new Set(shownNow(await getTimings(), config, nowS()).map((a) => a.id));
+    const awards = (await getNominees()).filter((a) => shown.has(a.id));
+    return c.json(categoriesWithMediaUrls(withEffectiveStyles(awards, config.defaultVotingStyle)), 200);
   })
 
   /** First choice per category. */
@@ -89,6 +92,7 @@ export const publicRoutes = new Hono<SessionEnv>()
     if (!category || (effectiveStyle(category.votingStyle, config.defaultVotingStyle) !== "points" && !isChatterAward(category.id))) {
       return c.body(null, 404);
     }
+    if (!shownNow(await getTimings(), config, nowS()).some((a) => a.id === category.id)) return c.body(null, 404);
     const nominee = await getNominee(category.id, c.req.param("id"));
     const name = nominee && chatterName(nominee.title);
     if (!name || !DGG_NAME.test(name)) return c.body(null, 404);

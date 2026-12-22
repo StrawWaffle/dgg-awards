@@ -65,6 +65,7 @@ The goal is the 2026 awards. Last year's nominees (`src/data.ts`) are sample dat
 - **No 2025 production data.** Their 2025 recap is a compilation video. The 2025 page stays on the wiki's percentages.
 - **The public results may show a tally:** voters and votes per day. No location lookup. Idea: check the results against the DGG census for inconsistencies (backlogged by StrawWaffle, 2026-11-09).
 - **Access:** JaydrVernanda and `bing` (StrawWaffle confirmed the name), both in `ADMIN_USERNAMES` since 2026-11-09.
+- **Nominees stay private until their award opens** (2026-12-23, branch `nominees-open`): in voting mode `/api/nominees` used to send every shown award, drafts included, and only the vote page left out the closed ones. Now the server sends an award once its window has opened (`shownNow` in `src/lib/rounds.ts`), and showcases only with the results; profiles follow the same rule. Checked with 90 wildcards (rinlux added more than 67): swiped, compared and cast in Firefox.
 - **Locking the site before voting:** yes, so they can test, touch up and preview. Done with "locked" plus the countdown.
 - **The code is never to be public.**
 

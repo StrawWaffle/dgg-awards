@@ -59,6 +59,20 @@ export function votableNow<T extends Timing>(awards: T[], site: SiteTimes, now: 
   return inRound.length > 0 ? inRound : open;
 }
 
+/**
+ * The awards whose nominees visitors may see. In voting mode, only those whose
+ * window has opened: the rest may still be drafts (2026-12-23: the wildcards
+ * open two weeks before the main vote, whose nominees rinlux is still
+ * collecting). Showcases come with the results. In other modes, all of them.
+ */
+export function shownNow<T extends Timing>(awards: T[], site: SiteTimes, now: number): T[] {
+  if (site.viewingMode !== "voting") return awards;
+  return awards.filter((a) => {
+    const { opensAt } = windowOf(a, site);
+    return !a.showcase && opensAt !== null && now >= opensAt;
+  });
+}
+
 /** Each round with its dates (the earliest opening and latest closing of its awards). */
 export function roundsOf(awards: Timing[]): Round[] {
   const rounds = new Map<string, Round & { windows: Window[] }>();
