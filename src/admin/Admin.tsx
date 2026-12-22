@@ -6,6 +6,7 @@ import { HistoryTab } from "@/admin/components/history/HistoryTab";
 import { NomineeEditor } from "@/admin/components/editor/NomineeEditor";
 import { PreviewMenu } from "@/admin/components/PreviewMenu";
 import { SettingsTab } from "@/admin/components/SettingsTab";
+import { RecapTab } from "@/admin/components/RecapTab";
 import { RoundsTab } from "@/admin/components/RoundsTab";
 import { SideLabel, TabTrigger, sideItemClass } from "@/admin/components/TabTrigger";
 import { VotesTab } from "@/admin/components/VotesTab";
@@ -26,6 +27,7 @@ import {
   StackIcon,
   SunIcon,
   LayersIcon,
+  Link2Icon,
   VideoIcon,
 } from "@radix-ui/react-icons";
 import { Tabs } from "radix-ui";
@@ -40,7 +42,7 @@ const queryClient: QueryClient = new QueryClient({
   }),
 });
 
-const tabs = ["nominees", "rounds", "clips", "settings", "admins", "votes", "history"] as const;
+const tabs = ["nominees", "rounds", "recap", "clips", "settings", "admins", "votes", "history"] as const;
 type Tab = (typeof tabs)[number];
 const tabFromHash = (): Tab => {
   const hash = location.hash.slice(1);
@@ -142,6 +144,9 @@ function AdminPage() {
           <TabTrigger value="rounds" icon={<LayersIcon />} collapsed={collapsed}>
             Rounds
           </TabTrigger>
+          <TabTrigger value="recap" icon={<Link2Icon />} collapsed={collapsed}>
+            Recap
+          </TabTrigger>
           <TabTrigger value="clips" icon={<VideoIcon />} collapsed={collapsed}>
             Clip finder
           </TabTrigger>
@@ -184,6 +189,9 @@ function AdminPage() {
         </Tabs.Content>
         <Tabs.Content value="rounds" className="outline-none">
           <RoundsTab />
+        </Tabs.Content>
+        <Tabs.Content value="recap" className="outline-none">
+          <RecapTab />
         </Tabs.Content>
         <Tabs.Content value="clips" className="outline-none">
           <ClipFinderTab />

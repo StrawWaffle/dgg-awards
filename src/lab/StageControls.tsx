@@ -20,8 +20,14 @@ export const SCENES = [
 export type Scene = (typeof SCENES)[number]["id"];
 export const NEXT_LABEL: Record<Scene, string> = { title: "Nominees", options: "Results", results: "Winner", winner: "Next award" };
 /** What Next goes to: a showcase goes from its title to its video, then to the next award. */
-export const nextLabel = (state: Pick<ShowState, "scene" | "showcase">) =>
-  state.showcase ? (state.scene === "title" ? "The video" : "Next award") : NEXT_LABEL[state.scene];
+export const nextLabel = (state: Pick<ShowState, "scene" | "showcase" | "recap">) =>
+  state.recap
+    ? state.scene === "title"
+      ? "The first one"
+      : state.recap.at + 1 < state.recap.of
+        ? `${state.recap.at + 2} of ${state.recap.of}`
+        : "Next award"
+    : state.showcase ? (state.scene === "title" ? "The video" : "Next award") : NEXT_LABEL[state.scene];
 
 export type ShowState = {
   awards: string[];
@@ -47,6 +53,8 @@ export type ShowState = {
   breakdown: boolean;
   /** This award is a showcase (Bonus memes): its title, then its video. */
   showcase: boolean;
+  /** The community recap: which of its entries is on (0-based), of how many. */
+  recap?: { at: number; of: number } | null;
   /**
    * DGGer's wildcards and groups: null when there are none to show (no final
    * yet); else whether they're in the show, and whether DGGer is on show now.
@@ -167,6 +175,15 @@ export function ShowControls({
 }) {
   const at = SCENES.findIndex((x) => x.id === state.scene);
   const done = state.target >= state.rows;
+  // The recap's entry on show, if it has something to play.
+  const entryClip = state.recap && state.scene === "results" && !state.playing ? state.clips.find((c) => c.i === state.recap!.at) : undefined;
+  const playEntry = entryClip && (
+    <button type="button" className="cozy-btn py-1!" onClick={() => send({ t: "play", i: entryClip.i })}>
+      ▶ Play it
+    </button>
+  );
+  // The recap has a title and its entries, no nominees or winner scene.
+  const scenes = state.recap ? SCENES.filter((x) => x.id === "title" || x.id === "results") : SCENES;
   const gearOn = settingsShown ?? state.settingsOpen;
   const icons = (
     <span className="flex shrink-0 items-center gap-1.5">
@@ -200,7 +217,7 @@ export function ShowControls({
 
   // Simple: where you are, Next, and only what the moment needs.
   if (state.simple) {
-    const sceneLabel = SCENES[at]?.label ?? "";
+    const sceneLabel = state.recap && state.scene === "results" ? `${state.recap.at + 1} of ${state.recap.of}` : (SCENES[at]?.label ?? "");
     return (
       <div className="space-y-2 text-sm">
         <div className="flex items-center gap-2">
@@ -212,13 +229,14 @@ export function ShowControls({
           </div>
           {icons}
         </div>
-        {(state.playing || (state.scene === "results" && (state.runoff || (state.announcer && !state.playing)))) && (
+        {(state.playing || entryClip || (state.scene === "results" && (state.runoff || (state.announcer && !state.playing)))) && (
           <div className="flex flex-wrap items-center gap-2">
             {state.playing && (
               <button type="button" className="cozy-btn py-1!" onClick={() => send({ t: "close" })}>
                 Close the clip
               </button>
             )}
+            {playEntry}
             {!state.playing && state.scene === "results" && state.runoff && (
               <button type="button" className={`cozy-btn py-1! ${state.breakdown ? "primary" : ""}`} onClick={() => send({ t: "breakdown", on: !state.breakdown })}>
                 {state.breakdown ? "Back to automatic" : "Full breakdown"}
@@ -268,22 +286,23 @@ export function ShowControls({
         {icons}
       </div>
       <nav aria-label="Scenes" className="flex gap-1">
-        {SCENES.map((x, i) => (
+        {scenes.map((x, i) => (
           <button
             key={x.id}
             type="button"
-            onClick={() => state.scene !== x.id && send({ t: "goto", index: state.awardIndex, scene: x.id, back: i < at })}
+            onClick={() => state.scene !== x.id && send({ t: "goto", index: state.awardIndex, scene: x.id, back: SCENES.indexOf(x) < at })}
             aria-current={state.scene === x.id ? "step" : undefined}
             className="cozy-row flex-1 rounded-lg px-2 py-1 font-extrabold"
             style={state.scene === x.id ? { background: "var(--header)", color: "white" } : { color: "var(--muted)", background: "var(--cream)" }}
           >
-            {i + 1}. {x.label}
+            {i + 1}. {state.recap && x.id === "results" ? "Entries" : x.label}
           </button>
         ))}
       </nav>
       {(state.scene === "results" || state.clips.length > 0 || state.playing) && (
         <div className="flex flex-wrap items-center gap-2">
-          {state.scene === "results" && (
+          {playEntry}
+          {state.scene === "results" && !state.recap && (
             <>
               <button type="button" className="cozy-btn py-1!" onClick={() => send({ t: "reveal", all: false })} disabled={done}>
                 Reveal next

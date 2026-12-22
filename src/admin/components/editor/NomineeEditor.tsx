@@ -9,6 +9,7 @@ import { Button, ErrorText, Field, inputClass } from "@/admin/components/editor/
 import { NomineeForm, useRefreshEditor } from "@/admin/components/editor/NomineeForm";
 import { Emote } from "@/lab/Emote";
 import { slugify, uniqueId } from "@/lib/ids";
+import { RECAP, isRecap } from "@/lib/recap";
 import type { VotingStyle } from "@/lib/voting";
 import {
   type AdminCategory,
@@ -62,8 +63,9 @@ export function NomineeEditor() {
   const [show, setShow] = useState<Show>("all");
   const reorder = useReorder();
 
-  const categories = nominees.data ?? [];
-  const issues = checks.data ?? [];
+  // The community recap has its own tab.
+  const categories = (nominees.data ?? []).filter((c) => !isRecap(c));
+  const issues = (checks.data ?? []).filter((i) => i.categoryId !== RECAP);
   const issuesFor = (categoryId: string) => issues.filter((i) => i.categoryId === categoryId);
 
   // What the search and filter leave: per category, the nominees shown.
@@ -177,7 +179,7 @@ export function NomineeEditor() {
  * Save a new order, showing it straight away. `categoryId` set: that
  * category's nominees; otherwise the categories.
  */
-function useReorder() {
+export function useReorder() {
   const queryClient = useQueryClient();
   const refresh = useRefreshEditor();
   return useMutation({
@@ -191,7 +193,7 @@ function useReorder() {
           ids.map((id) => items.find((x) => x.id === id)).filter((x): x is T => !!x);
         return categoryId
           ? old.map((c) => (c.id === categoryId ? { ...c, options: inOrder(c.options) } : c))
-          : inOrder(old);
+          : [...inOrder(old), ...old.filter((c) => !ids.includes(c.id))];
       });
     },
     onSettled: refresh,
@@ -574,14 +576,17 @@ function CategoryPanel({
   );
 }
 
-function NomineeRow({
+export function NomineeRow({
   nominee: n,
   issues,
+  plain = false,
   open,
   onToggle,
 }: {
   nominee: AdminNominee;
   issues: Issue[];
+  /** The recap: its line in place of the problem count. */
+  plain?: boolean;
   open: boolean;
   onToggle: () => void;
 }) {
@@ -614,7 +619,7 @@ function NomineeRow({
             {errors > 0 && <span className="text-red-700">{errors} error{errors > 1 && "s"} </span>}
             {issues.length - errors > 0 &&
               `${issues.length - errors} warning${issues.length - errors > 1 ? "s" : ""} `}
-            {issues.length === 0 && "No problems "}
+            {issues.length === 0 && (plain ? `${n.description} ` : "No problems ")}
             {n.clipStatus && `· clip ${n.clipStatus}`}
           </span>
         </button>

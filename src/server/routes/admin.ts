@@ -63,6 +63,7 @@ import {
 } from "@/server/clips";
 import { DGG_NAME, cachedDggProfile } from "@/server/dgg-profile";
 import { categoriesWithMediaUrls } from "@/server/present";
+import { addToRecap } from "@/server/recap";
 import { chatReviewKey, getChatReview, saveChatReview } from "@/server/chat-review";
 import { clipBuild, clipFinderKey, getClipFinder, saveClipFinder, startClipBuild } from "@/server/clip-finder";
 import { ArchiveError } from "@/server/archive-jobs";
@@ -89,6 +90,7 @@ import {
   nomineeOrder,
   categoryPatch,
   nomineeCreate,
+  recapLink,
   configForm,
   idQuery,
   importForm,
@@ -438,6 +440,11 @@ export const adminRoutes = new Hono<SessionEnv>()
     await recordNomineeCreate(await actor(c), category.id, id);
     return c.json({ id, categoryId: category.id }, 201);
   })
+
+  /** Add a link to the community recap; its title and picture are looked up. */
+  .post("/recap", zValidator("json", recapLink, rejectInvalid), async (c) =>
+    c.json(await addToRecap(c.req.valid("json").url, await actor(c)), 201),
+  )
 
   // Clips: build from the nominee's link and clip range, in the background.
   // Progress shows as clipStatus/clipError on the admin nominee list.

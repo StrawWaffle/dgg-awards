@@ -5,6 +5,8 @@ import { type Clip, ClipPlayer, nomineeClip } from "@/lab/ClipPlayer";
 import { Emote } from "@/lab/Emote";
 import { RetryImg } from "@/lab/RetryImg";
 import archive2025 from "@/archive/2025.json";
+import { classifyLink, linkLabel } from "@/lib/links";
+import { RECAP, isRecap } from "@/lib/recap";
 import { instantRunoff } from "@/lib/voting";
 import { DGGER, advancedTo, roundLabel, splitEarlierRounds } from "@/lib/dgger";
 
@@ -22,6 +24,9 @@ type Standing = {
   /** An emote to show in place of a picture (New Emote of the Year). */
   emote?: string;
   clip: Clip | null;
+  /** The community recap's entries: where it's from, and the line under it. */
+  url?: string | null;
+  description?: string;
 };
 type Round = { counts: Record<string, number>; exhausted: number; eliminated: string[] };
 export type AwardResult = {
@@ -118,8 +123,11 @@ export async function loadSimulated(): Promise<AwardResult[]> {
           image: o.thumbnailUrl ?? (o.imageId ? `/Media/${o.imageId}` : null),
           emote: o.emote ?? undefined,
           clip: nomineeClip(o, `${o.title} · ${c.title}`),
+          url: o.url ?? null,
+          description: o.description ?? "",
         }))
-        .sort((a: Standing, b: Standing) => place(b.id) - place(a.id) || b.count! - a.count!);
+        // The recap keeps its own order.
+        .sort((a: Standing, b: Standing) => isRecap(c) ? 0 : place(b.id) - place(a.id) || b.count! - a.count!);
       return {
         id: c.id,
         title: c.title,
@@ -162,8 +170,8 @@ export async function loadSummary(): Promise<AwardResult[]> {
     ranked: c.votingStyle === "ranked",
     points: c.votingStyle === "points",
     total: c.totalVotes,
-    // The API lists last place first.
-    standings: [...c.options].reverse().map((o: any) => ({
+    // The API lists last place first; the recap, in its own order.
+    standings: (c.categoryId === RECAP ? [...c.options] : [...c.options].reverse()).map((o: any) => ({
       id: o.id,
       title: o.title,
       count: o.count,
@@ -173,6 +181,8 @@ export async function loadSummary(): Promise<AwardResult[]> {
       image: o.payload?.thumbnailUrl ?? (o.payload?.imageId ? `/Media/${o.payload.imageId}` : null),
       emote: o.payload?.emote ?? undefined,
       clip: o.payload ? nomineeClip(o.payload, `${o.title} · ${c.categoryTitle}`) : null,
+      url: o.payload?.url ?? null,
+      description: o.payload?.description ?? "",
     })),
     rounds: c.runoff?.rounds ?? null,
     ...(c.showcase ? { showcase: { video: showcaseVideo(c.categoryTitle, c.video?.url, c.video?.fileUrl) } } : {}),
@@ -294,7 +304,7 @@ export function Summary({
   // The awards voted on; then the showcases (Bonus memes), shown last and not counted.
   // DGGer's wildcards and groups go under the final, once it has nominees.
   const { main: voted, earlier } = splitEarlierRounds(awards.filter((a) => !a.showcase));
-  const showcases = awards.filter((a) => a.showcase);
+  const showcases = [...awards.filter(isRecap), ...awards.filter((a) => a.showcase && !isRecap(a))];
 
   const decided = voted.map((a) => ({ a, m: margin(a) })).filter((x) => x.m !== null) as { a: AwardResult; m: NonNullable<ReturnType<typeof margin>> }[];
   const closest = [...decided].sort((x, y) => x.m.points - y.m.points).slice(0, 3);
@@ -391,9 +401,13 @@ export function Summary({
         {voted.map((a) => (
           <AwardSection key={a.id} award={a} onWatch={setWatching} earlier={a.id === DGGER.final ? earlier : undefined} />
         ))}
-        {showcases.map((a) => (
-          <ShowcaseSection key={a.id} award={a} onWatch={setWatching} />
-        ))}
+        {showcases.map((a) =>
+          isRecap(a) ? (
+            <RecapSection key={a.id} award={a} onWatch={setWatching} />
+          ) : (
+            <ShowcaseSection key={a.id} award={a} onWatch={setWatching} />
+          ),
+        )}
         <p className="text-center text-xs" style={{ color: "var(--muted)" }}>
           {footer ??
             "Percentages are of first choices. For ranked awards, the winner is decided by the runoff below each one. Top 10 awards add up points: 10 for 1st down to 1 for 10th on each ballot."}
@@ -444,6 +458,47 @@ function Highlights({
         ))}
       </ol>
     </div>
+  );
+}
+
+/** The community recap: its entries as cards, each linking to its source. */
+function RecapSection({ award, onWatch }: { award: AwardResult; onWatch: (clip: Clip) => void }) {
+  return (
+    <section id={`award-${award.id}`} className="cozy-panel scroll-mt-[calc(var(--lab-header,64px)+1rem)] space-y-5 p-6">
+      <header className="space-y-1">
+        <h2 className="text-2xl font-black">{award.title}</h2>
+        {award.description && (
+          <p className="font-semibold" style={{ color: "var(--muted)" }}>
+            {award.description}
+          </p>
+        )}
+      </header>
+      <ul className="grid items-start gap-4 sm:grid-cols-2">
+        {award.standings.map((s) => (
+          <li key={s.id} className="flex flex-col gap-2 rounded-2xl border-2 p-3" style={{ background: "var(--cream)", borderColor: "var(--panel-border)" }}>
+            {s.image && <RetryImg src={s.image} alt="" loading="lazy" className="max-h-72 w-full rounded-xl object-contain" fallback={null} />}
+            <h3 className="font-black">{s.title}</h3>
+            {s.description && (
+              <p className="text-sm font-semibold whitespace-pre-line" style={{ color: "var(--muted)" }}>
+                {s.description}
+              </p>
+            )}
+            <div className="mt-auto flex flex-wrap items-center gap-3">
+              {s.clip && (
+                <button type="button" className="cozy-btn py-1!" onClick={() => onWatch(s.clip!)}>
+                  ▶ Watch
+                </button>
+              )}
+              {s.url && (
+                <a className="text-sm font-bold underline" href={s.url} target="_blank" rel="noopener noreferrer">
+                  {linkLabel(classifyLink(s.url).type)} ↗
+                </a>
+              )}
+            </div>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 

@@ -122,6 +122,9 @@ export const nomineeCreate = z.object({
   url: z.string().trim().url().nullable().optional(),
 });
 
+/** A link for the community recap (src/lib/recap.ts). */
+export const recapLink = z.object({ url: z.string().trim().url().max(2000).regex(/^https?:/i, "A web address.") });
+
 export const categoryPatch = z.object({
   id: required,
   title: z.string().optional(),

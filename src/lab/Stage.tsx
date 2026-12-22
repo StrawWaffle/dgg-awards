@@ -9,7 +9,8 @@ import { type Levels, type Source, music, useFrame, useMusic } from "@/lab/music
 import { toggleMusic } from "@/lab/MusicBar";
 import { useBursts } from "@/lab/Bursts";
 import { type Award, boardOf, decidedByRunoff, loadResults } from "@/lab/Results";
-import { DvdMenu, type ShowAward, TitleCard, WinnerBubble, WinnerCard, type WinnerWords, loadShow, winnerOf as winningNominee } from "@/lab/Scenes";
+import { isRecap } from "@/lib/recap";
+import { DvdMenu, RecapCard, type ShowAward, TitleCard, WinnerBubble, WinnerCard, type WinnerWords, loadShow, winnerOf as winningNominee } from "@/lab/Scenes";
 import { type ChatFilters, LONG_AT, Removals, RepeatGuard, badWords, cleanMessage, loadFilters, saveFilters, withoutEmotes } from "@/lab/chatFilter";
 import { ResultsBoard } from "@/lab/StageRunoff";
 import { loadSimulated } from "@/lab/Summary";
@@ -1219,7 +1220,10 @@ export function Stage({
     endCheer();
     setAwardIndex(i);
     setScene(next);
-    if (next === "results") {
+    if (next === "results" && isRecap(show[i]!)) {
+      // The recap: `target` is the entry on show; coming back, the last one.
+      setTarget(backwards ? Math.max(0, show[i]!.nominees.length - 1) : 0);
+    } else if (next === "results") {
       setTarget(backwards ? boardOf(show[i]!).award.results.length : 0);
       setRevealed(backwards);
       setBoardDone(backwards);
@@ -1247,15 +1251,28 @@ export function Stage({
     announcing.current = { clip: a.announcer, rows: boardOf(a).award.results.length };
     setPlaying(a.announcer);
   };
+  /** Back into the award before: its winner, or a showcase's last scene. */
+  const goBefore = () => {
+    const before = show?.[(awardIndex - 1 + show.length) % show.length];
+    goTo(awardIndex - 1, before?.showcase ? "results" : "winner", true);
+  };
   const step = (by: 1 | -1) => {
+    // The recap: its title, then its entries one by one, then the next award.
+    if (award && isRecap(award) && scene === "results") {
+      const to = target + by;
+      if (to < 0) return goTo(awardIndex, "title", true);
+      if (to >= award.nominees.length) return goTo(awardIndex + 1, "title");
+      closeClip();
+      return setTarget(to);
+    }
     // A showcase: its title, then its video (the results scene), then the next award.
     if (award?.showcase) {
       if (by === 1) return scene === "title" ? goTo(awardIndex, "results") : goTo(awardIndex + 1, "title");
-      return scene === "title" ? goTo(awardIndex - 1, "winner", true) : goTo(awardIndex, "title", true);
+      return scene === "title" ? goBefore() : goTo(awardIndex, "title", true);
     }
     const at = SCENES.findIndex((x) => x.id === scene) + by;
     if (at >= SCENES.length) goTo(awardIndex + 1, "title");
-    else if (at < 0) goTo(awardIndex - 1, "winner", true);
+    else if (at < 0) goBefore();
     else goTo(awardIndex, SCENES[at]!.id, by < 0);
   };
   /**
@@ -1285,6 +1302,7 @@ export function Stage({
   const runCommand = (c: ShowCommand) => {
     if (c.t === "goto") goTo(c.index, c.scene, c.back);
     else if (c.t === "step") step(c.by);
+    else if (award && isRecap(award) && (c.t === "reveal" || c.t === "allButTop3")) return;
     else if (c.t === "reveal") setTarget((t) => (c.all ? rows : t + 1 >= rows - 1 ? rows : t + 1));
     else if (c.t === "allButTop3") setTarget((t) => Math.max(t, rows - 3));
     else if (c.t === "runoff") {
@@ -1336,6 +1354,7 @@ export function Stage({
       setRunoffRound(p.runoff);
     } else {
       goTo(i, p.scene);
+      if (p.scene === "results" && isRecap(show[i]!)) return setTarget(Math.min(p.target, show[i]!.nominees.length - 1));
       if (p.scene === "results" && p.target > 0 && !simpleNow.current && !show[i]!.announcer) setTarget(p.target);
     }
   }, [show]);
@@ -1371,6 +1390,7 @@ export function Stage({
     simple,
     breakdown,
     showcase: !!award?.showcase,
+    recap: award && isRecap(award) ? { at: scene === "results" ? target : 0, of: award.nominees.length } : null,
     earlier: hasEarlier ? { on: earlier, here: !!award && (award.id === DGGER.final || isEarlierRound(award.id)) } : null,
     simulated: votes === "simulated",
     music: { playing: musicState.playing, muted: musicState.muted, volume: musicState.volume },
@@ -1764,14 +1784,17 @@ export function Stage({
               </div>
             )}
             <div
-              key={`${scene}-${award.id}`}
+              key={`${scene}-${award.id}${isRecap(award) && scene === "results" ? `-${target}` : ""}`}
               ref={sceneBox}
               className={`lab-lower pointer-events-auto relative h-fit max-h-full overflow-y-auto ${shownClip ? "invisible" : ""}`}
               style={{ width: SCENE_WIDTH[scene] }}
             >
               {scene === "title" && <TitleCard award={award} index={awardIndex} count={show!.length} />}
               {scene === "options" && <DvdMenu award={award} onPlay={setPlaying} keys={!playing} />}
-              {scene === "results" && award.showcase && (
+              {scene === "results" && isRecap(award) && award.nominees[target] && (
+                <RecapCard entry={award.nominees[target]} index={target} count={award.nominees.length} onPlay={setPlaying} />
+              )}
+              {scene === "results" && award.showcase && !isRecap(award) && (
                 <div className="cozy-panel p-6 text-center">
                   <h2 className="text-3xl font-black">{award.title}</h2>
                   {award.description && <p className="mt-2 font-semibold" style={{ color: "var(--muted)" }}>{award.description}</p>}

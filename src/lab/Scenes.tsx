@@ -3,6 +3,8 @@ import { PlayIcon } from "@radix-ui/react-icons";
 import { type Clip, nomineeClip } from "@/lab/ClipPlayer";
 import { ChatText, Emote } from "@/lab/Emote";
 import { RetryImg } from "@/lab/RetryImg";
+import { classifyLink, linkLabel } from "@/lib/links";
+import { isRecap } from "@/lib/recap";
 import { type Award, amountLabel, decidedByRunoff, shareOf } from "@/lab/Results";
 
 export type Nominee = {
@@ -12,6 +14,8 @@ export type Nominee = {
   image: string | null;
   emote: string | null;
   clip: Clip | null;
+  /** The source, for the recap's label. */
+  url: string | null;
   /** Admin-only: their destiny.gg username, and a line typed for if they win. */
   chatName: string | null;
   winnerLine: string | null;
@@ -37,8 +41,8 @@ export type ShowAward = Award & {
  */
 export async function loadShow(results: Award[]): Promise<ShowAward[]> {
   const show = await loadAwards(results);
-  // Showcases (Bonus memes) come after every award voted on.
-  return [...show.filter((a) => !a.showcase), ...show.filter((a) => a.showcase)];
+  // Showcases (Bonus memes) come after every award voted on, the community recap first.
+  return [...show.filter((a) => !a.showcase), ...show.filter(isRecap), ...show.filter((a) => a.showcase && !isRecap(a))];
 }
 
 async function loadAwards(results: Award[]): Promise<ShowAward[]> {
@@ -57,7 +61,8 @@ async function loadAwards(results: Award[]): Promise<ShowAward[]> {
       image: o.thumbnailUrl ?? (o.imageId ? `/Media/${o.imageId}` : null),
       // In the emote award the nominee is the emote, named by its title.
       emote: o.emote ?? (isEmoteAward(award) ? o.title : null),
-      clip: nomineeClip(o, `${o.title} · ${award.title}`),
+      clip: nomineeClip(o, isRecap(award) ? o.title : `${o.title} · ${award.title}`),
+      url: o.url ?? null,
       chatName: o.chatName ?? null,
       winnerLine: o.winnerLine ?? null,
     }));
@@ -88,13 +93,50 @@ export function TitleCard({ award, index, count }: { award: ShowAward; index: nu
   return (
     <div className="cozy-panel mx-auto max-w-3xl px-10 py-8 text-center">
       <span className="cozy-chip coral">
-        Award {index + 1} of {count}
+        {isRecap(award) ? "Looking back" : `Award ${index + 1} of ${count}`}
       </span>
       <h2 className="mt-4 text-5xl font-black sm:text-6xl">{award.title}</h2>
       {award.description && (
         <p className="mt-3 text-lg font-semibold" style={{ color: "var(--muted)" }}>
           {award.description}
         </p>
+      )}
+    </div>
+  );
+}
+
+/**
+ * The community recap, one entry at a time: what it is, where it's from, and
+ * its picture whole. Kept short enough that all of it fits the show's box.
+ */
+export function RecapCard({ entry, index, count, onPlay }: { entry: Nominee; index: number; count: number; onPlay: (clip: Clip) => void }) {
+  return (
+    <div className="cozy-panel space-y-3 p-5 text-center">
+      <div className="flex flex-wrap items-center justify-center gap-2">
+        {entry.url && <span className="cozy-chip coral">{linkLabel(classifyLink(entry.url).type)}</span>}
+        <span className="cozy-chip">
+          {index + 1} of {count}
+        </span>
+      </div>
+      <h2 className={`font-black ${entry.title.length > 90 ? "text-xl" : "text-3xl"}`}>{entry.title}</h2>
+      {entry.description && (
+        <p className="text-lg font-semibold whitespace-pre-line" style={{ color: "var(--muted)" }}>
+          {entry.description}
+        </p>
+      )}
+      {entry.image && (
+        <RetryImg
+          src={entry.image}
+          alt=""
+          className="mx-auto max-h-[24vh] max-w-full rounded-[16px] border-2 object-contain"
+          style={{ borderColor: "var(--panel-border)" }}
+          fallback={null}
+        />
+      )}
+      {entry.clip && (
+        <button type="button" className="cozy-btn primary" onClick={() => onPlay(entry.clip!)}>
+          <PlayIcon /> Play it
+        </button>
       )}
     </div>
   );

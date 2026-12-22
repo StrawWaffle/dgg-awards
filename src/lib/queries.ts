@@ -141,6 +141,13 @@ export async function createNominee(data: NomineeCreate) {
   return (await res.json()) as { id: string; categoryId: string };
 }
 
+/** Add a link to the community recap. `known` is false when its title is only a guess. */
+export async function addRecapLink(url: string) {
+  const res = await client.api.admin.recap.$post({ json: { url } });
+  await ok(res, "Couldn't add the link");
+  return (await res.json()) as { id: string; known: boolean };
+}
+
 export async function saveCategoryOrder(ids: string[]) {
   await ok(await client.api.admin.categories.order.$put({ json: { ids } }), "Couldn't save the order");
 }
