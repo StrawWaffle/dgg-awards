@@ -369,7 +369,8 @@ input[type="range"].cozy-range {
 .lab-burst {
   position: absolute;
   pointer-events: none;
-  animation: lab-burst 1.6s ease-out forwards;
+  /* "both": hidden until its turn, or the later ones sit in a pile where they start. */
+  animation: lab-burst 1.6s ease-out both;
 }
 
 /* Something arriving: a little overshoot, like it was popped in by hand. */
