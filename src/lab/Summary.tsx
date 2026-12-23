@@ -257,7 +257,11 @@ export function Summary({
   useEffect(() => {
     const list = sideList.current;
     if (!list) return;
-    if (!current) return list.scrollTo({ top: 0, behavior: "smooth" });
+    // Not `return list.scrollTo(…)`: newer browsers return a promise from it, and React would call that as the cleanup.
+    if (!current) {
+      list.scrollTo({ top: 0, behavior: "smooth" });
+      return;
+    }
     const item = list.querySelector<HTMLElement>(`[data-award="${CSS.escape(current)}"]`);
     if (!item) return;
     const box = list.getBoundingClientRect();
