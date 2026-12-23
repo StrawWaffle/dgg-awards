@@ -4,7 +4,7 @@ import { Emote } from "@/lab/Emote";
 import { sfx } from "@/lab/sfx";
 import { reducedMotion } from "@/lab/sketch";
 import { type Choice, type Ranking, type RankState, choicesLeft, crossing, current, inPlay, points } from "@/lab/rank";
-import { type Step, type TriageState, type Verdict, apply, card, comparisonsFor, phase, result, start } from "@/lab/triage";
+import { type Step, type TriageState, type Verdict, apply, card, phase, result, start } from "@/lab/triage";
 
 /**
  * A chatter to rank: the nominee, its name without the list number, and
@@ -179,11 +179,14 @@ export function TopTen({
   chatters,
   storageKey,
   title,
+  tools,
   done,
 }: {
   chatters: Chatter[];
   storageKey: string;
   title: string;
+  /** Shown in the bar over the card (the vote page's help link). */
+  tools?: React.ReactNode;
   done?: (result: Ranking) => React.ReactNode;
 }) {
   const key = storageKey;
@@ -267,8 +270,28 @@ export function TopTen({
   const swiping = card(state);
   const left = bracket ? choicesLeft(bracket) : null;
   const compared = bracket?.asked ?? 0;
+  // The question on top, and how far along: short on a phone.
+  const ask =
+    at === "again"
+      ? { emote: "Hmm", text: "Still a yes?" }
+      : match
+        ? { emote: "PepoThink", text: match.placing === 1 ? "Who's better?" : `Who's better, for ${ordinal(match.placing)}?` }
+        : at === "swipe"
+          ? { emote: "PepoThink", text: "Top 10 material?" }
+          : null;
+  const along = swiping
+    ? {
+        short: `${swiping.n} of ${swiping.of}`,
+        long: at === "again" ? `${swiping.n} of ${swiping.of} · ${swiping.kept} kept` : `${swiping.n} of ${swiping.of} · ${swiping.yes} yes, ${swiping.maybe} maybe`,
+      }
+    : at === "pick"
+      ? { short: "the last one", long: `comparison ${compared + 1}, the last one` }
+      : at === "done"
+        ? { short: "Done", long: `Done: ${state.swipes} swipes, ${compared} comparisons.` }
+        : { short: `~${Math.max(1, left!.about)} to go`, long: `comparison ${compared + 1} · about ${Math.max(1, left!.about)} to go, at most ${Math.max(1, left!.most)}` };
+  const asking = !!swiping || (!!bracket && !!match);
   return (
-    <div className="space-y-5">
+    <div className="space-y-4">
       <div aria-hidden className="pointer-events-none fixed top-0 -left-[9999px] opacity-0">
         {emotes.map((e) => (
           <span key={e} className="text">
@@ -276,47 +299,49 @@ export function TopTen({
           </span>
         ))}
       </div>
-      <header className="cozy-panel flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-4">
-        <h2 className="text-2xl font-black">{title}</h2>
-        <span className="cozy-chip">{chatters.length} chatters</span>
-        <span className="text-sm font-semibold" style={{ color: "var(--muted)" }}>
-          {at === "done"
-            ? `Done: ${state.swipes} swipes, ${compared} comparisons.`
-            : swiping
-              ? at === "again"
-                ? `Still a yes? ${swiping.n} of ${swiping.of} · ${swiping.kept} kept`
-                : `Swipe ${swiping.n} of ${swiping.of} · ${swiping.yes} yes, ${swiping.maybe} maybe · then about ${comparisonsFor(Math.max(swiping.yes ?? 0, 10), 10)} comparisons`
-              : at === "pick"
-                ? `${state.finalists!.length} finalists · comparison ${compared + 1}, the last one`
-                : `${state.finalists!.length} finalists · comparison ${compared + 1} · about ${Math.max(1, left!.about)} to go, at most ${Math.max(1, left!.most)} · every Equal means fewer`}
-        </span>
-        <span className="ml-auto flex gap-2">
-          <button type="button" className={`cozy-btn gap-2${pressed(held, "Backspace")}`} onClick={back} disabled={!saved?.steps.length}>
-            <Key name="backspace" label="Backspace" small />
-            Back
-          </button>
-          <button type="button" className="cozy-btn" onClick={restart}>
-            Start over
-          </button>
-        </span>
-      </header>
-      {swiping && (
-        <Swipe
-          key={`${at}-${swiping.n}`}
-          id={swiping.id}
-          again={at === "again"}
-          next={at === "again" ? state.again![swiping.n] : state.order[swiping.n]}
-          byId={byId}
-          onSwipe={(v) => step({ swipe: v })}
-          onYes={onYes}
-        />
-      )}
-      {swiping && (
-        <div ref={strip} className="relative mx-auto h-40 max-w-6xl">
-          {cheer}
-        </div>
-      )}
-      {bracket && match && <Compare key={bracket.asked} state={bracket} match={match} byId={byId} onChoose={step} />}
+      {/* While there's a question: exactly one screen, with the answers always in view (lab.css). */}
+      <div className={asking ? "rank-fit" : "space-y-4"}>
+        <header className="mx-auto flex w-full max-w-6xl flex-wrap items-center gap-x-2 gap-y-1.5 sm:gap-x-3">
+          {ask && (
+            <span className="max-sm:hidden">
+              <Emote name={ask.emote} size={0.9} title="" />
+            </span>
+          )}
+          <h2 className="font-black sm:text-2xl">{ask?.text ?? title}</h2>
+          <span className="text-sm font-semibold" style={{ color: "var(--muted)" }}>
+            <span className="sm:hidden">{along.short}</span>
+            <span className="max-sm:hidden">{along.long}</span>
+          </span>
+          <span className="ml-auto flex flex-wrap items-center gap-1.5 text-sm sm:gap-3">
+            {tools}
+            <button type="button" className={`cozy-btn rank-tool${pressed(held, "Backspace")}`} onClick={back} disabled={!saved?.steps.length} title="Key: Backspace">
+              Back
+            </button>
+            <button type="button" className="cozy-btn rank-tool" onClick={restart} aria-label="Start over">
+              <span className="sm:hidden">Restart</span>
+              <span className="max-sm:hidden">Start over</span>
+            </button>
+          </span>
+        </header>
+        {swiping && (
+          <Swipe
+            key={`${at}-${swiping.n}`}
+            id={swiping.id}
+            again={at === "again"}
+            next={at === "again" ? state.again![swiping.n] : state.order[swiping.n]}
+            byId={byId}
+            onSwipe={(v) => step({ swipe: v })}
+            onYes={onYes}
+          />
+        )}
+        {bracket && match && <Compare key={bracket.asked} state={bracket} match={match} byId={byId} onChoose={step} />}
+        {/* Where a yes cheers from: over the bottom of the card, taking no room. */}
+        {swiping && (
+          <div ref={strip} className="pointer-events-none absolute inset-x-0 bottom-0 h-40">
+            {cheer}
+          </div>
+        )}
+      </div>
       {bracket && at === "pick" && cross && <Pick group={cross.group} need={cross.need} place={cross.place} top={top} byId={byId} onKeep={(ids) => step({ keep: ids })} />}
       {at === "done" && <Final result={result(state)} byId={byId} top={top} />}
       {at === "done" && done?.(result(state))}
@@ -477,14 +502,10 @@ function Swipe({
           ? "translateY(70px) scale(0.92)"
           : `translateX(${dx}px) rotate(${dx / 30}deg)`;
   return (
-    <section className="relative mx-auto max-w-6xl space-y-5">
-      <p className="flex items-center justify-center gap-3 text-2xl font-black">
-        <Emote name={again ? "Hmm" : "PepoThink"} size={1.2} title="" />
-        {again ? "Too many yeses: still a yes?" : "Top 10 material?"}
-      </p>
-      <div className="rank-card-in">
+    <section className="relative mx-auto flex min-h-0 w-full max-w-6xl flex-1 flex-col gap-3 sm:gap-4">
+      <div className="rank-card-in max-h-[38rem] min-h-0 flex-1">
         <div
-          className="cozy-panel relative touch-pan-y select-none p-4 sm:p-5"
+          className="cozy-panel relative h-full touch-pan-y select-none p-2.5 sm:p-4"
           style={{
             transform,
             opacity: gone ? 0 : 1,
@@ -525,7 +546,7 @@ function Swipe({
           <HeroCard chatter={chatter} />
         </div>
       </div>
-      <div className="flex flex-wrap items-center justify-center gap-3">
+      <div className="rank-answers">
         <button type="button" className={`cozy-btn rank-btn${pressed(held, "ArrowLeft")}`} onClick={() => decide("no")}>
           <Key name="left" label="Left arrow" />
           No
@@ -541,9 +562,9 @@ function Swipe({
           <Key name="right" label="Right arrow" />
         </button>
       </div>
-      <p className="text-center text-xs font-semibold" style={{ color: "var(--muted)" }}>
+      <p className="rank-hint text-center text-xs font-semibold" style={{ color: "var(--muted)" }}>
         {again
-          ? "Only the ones you keep are compared."
+          ? "You said yes to a lot of them. Only the ones you keep are compared."
           : "Or drag the card. Only the yeses get compared, two at a time, after this (the maybes too if there are fewer than ten yeses)."}
       </p>
     </section>
@@ -590,73 +611,70 @@ function Compare({
     if (!beatenBy.length) return { text: "Unbeaten", emote: "GIGACHAD" };
     return { text: `Lost to ${beatenBy.map((id) => `#${placeOf(id)} ${byId.get(id)!.name}`).join(", ")}`, emote: "PepeHands" };
   };
-  const cols = (g: string[]) => Math.min(g.length, 3);
   const side = (g: string[], c: Choice) => {
     const won = picked === c || picked === "tie";
     const lost = picked !== null && !won;
     return (
-    <button
-      type="button"
-      onClick={() => choose(c)}
-      className="cozy-card block w-full space-y-3 rounded-[20px] border-2 p-4 text-left"
-      style={{
-        background: "var(--cream)",
-        borderColor: won ? "var(--primary-shadow)" : "var(--panel-border)",
-        boxShadow: `0 5px 0 ${won ? "var(--primary-shadow)" : "var(--cream-shadow)"}`,
-        transform: won ? "scale(1.025)" : lost ? "scale(0.97)" : undefined,
-        opacity: lost ? 0.45 : 1,
-        transition: "transform 150ms ease, opacity 150ms ease, border-color 150ms ease",
-      }}
-    >
-      <span className="flex flex-wrap gap-1.5">
-        <span className="cozy-chip flex items-center gap-1.5">
-          <Emote name={record(g).emote} size={0.6} title="" />
-          {record(g).text}
+      // Clickable anywhere, for the mouse and touch; the buttons below are for the keyboard and screen readers.
+      <div
+        onClick={() => choose(c)}
+        className="cozy-card flex min-h-0 min-w-0 cursor-pointer flex-col gap-2 overflow-hidden rounded-[20px] border-2 p-2 sm:p-3"
+        style={{
+          background: "var(--cream)",
+          borderColor: won ? "var(--primary-shadow)" : "var(--panel-border)",
+          boxShadow: `0 5px 0 ${won ? "var(--primary-shadow)" : "var(--cream-shadow)"}`,
+          transform: won ? "scale(1.015)" : lost ? "scale(0.97)" : undefined,
+          opacity: lost ? 0.45 : 1,
+          transition: "transform 150ms ease, opacity 150ms ease, border-color 150ms ease",
+        }}
+      >
+        {/* On a phone only what sets them apart: a loss, or equals. */}
+        <span className={`flex flex-wrap gap-1.5 ${record(g).text === "Unbeaten" && g.length === 1 ? "max-sm:hidden" : ""}`}>
+          <span className="cozy-chip flex items-center gap-1.5">
+            <Emote name={record(g).emote} size={0.6} title="" />
+            {record(g).text}
+          </span>
+          {g.length > 1 && <span className="cozy-chip green">{g.length} equal</span>}
         </span>
-        {g.length > 1 && <span className="cozy-chip green">{g.length} equal</span>}
-      </span>
-      <div className="grid gap-4" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(22rem, 1fr))" }}>
-        {g.map((x) => (
-          <MatchCard key={x} chatter={byId.get(x)!} />
-        ))}
+        {g.length === 1 ? (
+          <SideCard chatter={byId.get(g[0]!)!} />
+        ) : (
+          // Equals: as many beside each other as fit, scrolling in their half.
+          <div className="grid min-h-0 flex-1 content-start gap-3 overflow-y-auto" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(min(100%, 14rem), 1fr))" }}>
+            {g.map((x) => (
+              <SideCard key={x} chatter={byId.get(x)!} free />
+            ))}
+          </div>
+        )}
       </div>
-    </button>
     );
   };
-  const heading =
-    match.placing === 1
-      ? `Round ${match.round} of ${match.rounds}: who's better?`
-      : `Finding ${ordinal(match.placing)} place: who's better?`;
   return (
-    <section className="rank-card-in space-y-4">
-      <p className="flex items-center justify-center gap-3 text-2xl font-black">
-        <Emote name="PepoThink" size={1.2} title="" />
-        {heading}
-      </p>
-      <div
-        className="rank-pair mx-auto grid items-start gap-4"
-        // As wide as the chatters showing need: two alone stay readable, groups spread out.
-        style={{ ["--cols" as string]: `${cols(match.left)}fr ${cols(match.right)}fr`, maxWidth: `${(cols(match.left) + cols(match.right)) * 36}rem` }}
-      >
+    <section className="rank-card-in mx-auto flex min-h-0 w-full max-w-6xl flex-1 flex-col gap-3 sm:gap-4">
+      {/* Always side by side, also on a phone: the answers say left and right. */}
+      <div className="grid max-h-[38rem] min-h-0 flex-1 grid-cols-2 gap-2 sm:gap-4" style={{ gridTemplateRows: "minmax(0, 1fr)" }}>
         {side(match.left, "left")}
         {side(match.right, "right")}
       </div>
-      <div className="flex flex-wrap items-center justify-center gap-3">
+      <div className="rank-answers">
         <button type="button" className={`cozy-btn rank-btn${pressed(held, "ArrowLeft")}`} onClick={() => choose("left")}>
           <Key name="left" label="Left arrow" />
-          Left is better
+          <span>
+            Left<span className="max-sm:hidden"> is better</span>
+          </span>
         </button>
         <button type="button" className={`cozy-btn primary rank-btn${pressed(held, "ArrowDown", "=")}`} onClick={() => choose("tie")}>
           <Key name="down" label="Down arrow" />
           Equal
-          <Key name="equals" label="Equals" />
         </button>
         <button type="button" className={`cozy-btn rank-btn${pressed(held, "ArrowRight")}`} onClick={() => choose("right")}>
-          Right is better
+          <span>
+            Right<span className="max-sm:hidden"> is better</span>
+          </span>
           <Key name="right" label="Right arrow" />
         </button>
       </div>
-      <p className="text-center text-xs font-semibold" style={{ color: "var(--muted)" }}>
+      <p className="rank-hint text-center text-xs font-semibold" style={{ color: "var(--muted)" }}>
         Equal ones go on together from here, so every Equal means fewer choices later. Whoever loses to a loser is never
         asked about again.
       </p>
@@ -804,40 +822,50 @@ const bioOf = (bio: string | null | undefined) => (bio && !/^it'?s a secret/i.te
 const tint = (color: string, amount: number) => `color-mix(in oklab, var(--panel), ${color} ${amount}%)`;
 
 /**
- * The hero's emote, as big as `size` but shrunk to fit the panel's width:
- * wide emotes (TornadoVernanda's, Bruhm's) would spill out at full size.
+ * A chatter's emote (or picture) as big as its box allows, up to `max` times
+ * its own size: the box's height follows the screen, and some emotes are very
+ * wide (TornadoVernanda's, Bruhm's).
  */
-function FitFace({ chatter, size }: { chatter: Chatter; size: number }) {
+function FitFace({ chatter, max, className = "" }: { chatter: Chatter; max: number; className?: string }) {
   const box = useRef<HTMLDivElement>(null);
-  const [fit, setFit] = useState(size);
+  const [fit, setFit] = useState(1);
+  const now = useRef(1);
+  now.current = fit;
   useLayoutEffect(() => {
-    setFit(size);
+    const outer = box.current;
+    if (!outer || chatter.image) return;
     const measure = () => {
-      const outer = box.current;
-      const inner = outer?.querySelector(".emote, img") as HTMLElement | null;
-      if (!outer || !inner) return;
-      const room = outer.clientWidth;
-      const wide = inner.getBoundingClientRect().width;
-      if (wide > room && wide > 0) setFit((f) => (f * room) / wide);
+      const inner = outer.querySelector<HTMLElement>(".emote, .emote-picture");
+      if (!inner) return;
+      const r = inner.getBoundingClientRect();
+      if (!r.width || !r.height || !outer.clientHeight) return;
+      // Its own size is what's drawn over how much it's enlarged now. A little room is left for the bobbing.
+      const next = Math.max(0.5, Math.min(max, (outer.clientWidth * now.current) / r.width, (outer.clientHeight * 0.88 * now.current) / r.height));
+      if (Math.abs(next - now.current) > 0.06) setFit(next);
     };
     measure();
     // The emote stylesheet may still be on its way.
     const t = setTimeout(measure, 300);
-    return () => clearTimeout(t);
-  }, [chatter.id, size]);
+    const observer = new ResizeObserver(measure);
+    observer.observe(outer);
+    return () => {
+      clearTimeout(t);
+      observer.disconnect();
+    };
+  }, [chatter.id, chatter.image, max]);
   return (
-    <div ref={box} className="rank-bob flex h-36 w-full items-center justify-center overflow-hidden">
+    <div ref={box} className={`rank-bob flex items-center justify-center overflow-hidden ${className}`}>
       <Face chatter={chatter} size={fit} />
     </div>
   );
 }
 
 /** A coloured tile with a label. */
-function Tile({ label, color, className = "", children }: { label: string; color?: string; className?: string; children: React.ReactNode }) {
+function Tile({ label, color, className = "", fit = false, children }: { label: string; color?: string; className?: string; /** Tighter while its card is narrow. */ fit?: boolean; children: React.ReactNode }) {
   const c = color ?? "var(--panel-border)";
   return (
-    <div className={`rounded-[16px] border-2 px-4 py-3 ${className}`} style={{ background: color ? tint(c, 12) : "var(--cream)", borderColor: color ? tint(c, 45) : "var(--panel-border)" }}>
-      <div className="text-sm font-bold" style={{ color: "var(--muted)" }}>
+    <div className={`min-w-0 border-2 ${fit ? "rounded-[14px] px-2.5 py-1.5 @2xl:px-4 @2xl:py-2" : "rounded-[16px] px-4 py-3"} ${className}`} style={{ background: color ? tint(c, 12) : "var(--cream)", borderColor: color ? tint(c, 45) : "var(--panel-border)" }}>
+      <div className={`font-bold ${fit ? "truncate text-xs @2xl:text-sm" : "text-sm"}`} style={{ color: "var(--muted)" }}>
         {label}
       </div>
       {children}
@@ -855,126 +883,200 @@ function Nothing({ text, emote, size = 0.8 }: { text: string; emote: string; siz
   );
 }
 
+/** What a profile says, in the words and colours the cards use. */
+function useFacts(chatter: Chatter) {
+  const p = useProfile(chatter.profile);
+  const team = teamOf(p?.team ?? null);
+  const tier = tierOf(p?.tier ?? null);
+  const years = p?.memberSince ? yearsSince(p.memberSince) : null;
+  return { p, team, tier, bio: bioOf(p?.bio), years, hue: team?.color ?? "var(--primary)" };
+}
+
+/** A signature, filling its box. */
+function Signature({ svg, className = "" }: { svg: string | null; className?: string }) {
+  return svg ? (
+    <div
+      className={`relative [&_svg]:absolute [&_svg]:inset-0 [&_svg]:h-full [&_svg]:w-full ${className}`}
+      style={{ color: "var(--text)" }}
+      // Rebuilt by the server from path data only (src/server/dgg-profile.ts).
+      dangerouslySetInnerHTML={{ __html: svg }}
+    />
+  ) : (
+    <div className={`flex items-center justify-center overflow-hidden ${className}`}>
+      <Nothing text="No signature" emote="Hmm" size={0.8} />
+    </div>
+  );
+}
+
+const NAME_SIZE = (name: string) => (name.length > 13 ? "text-lg @2xl:text-2xl" : name.length > 10 ? "text-xl @2xl:text-3xl" : "text-2xl @2xl:text-4xl");
+
 /**
  * The swipe card, with the room of one person: a hero panel tinted by their
  * team (their emote, bobbing; their name; the profile link with their photo),
  * and coloured tiles for everything their destiny.gg profile shows (bar
  * nationality, gender and age, which the site never reads). Tiers wear
  * destiny.gg's flair colours; teams their emote.
+ *
+ * It fills the height it's given: the emote and the signature take what's
+ * left, and a long bio scrolls. Wide, the hero stands beside the tiles;
+ * narrow (a phone), it's a band over them.
  */
 function HeroCard({ chatter }: { chatter: Chatter }) {
-  const p = useProfile(chatter.profile);
-  const team = teamOf(p?.team ?? null);
-  const tier = tierOf(p?.tier ?? null);
-  const bio = bioOf(p?.bio);
-  const years = p?.memberSince ? yearsSince(p.memberSince) : null;
-  const hue = team?.color ?? "var(--primary)";
+  const { p, team, tier, bio, years, hue } = useFacts(chatter);
+  const big = "truncate text-sm font-black @2xl:text-xl";
+  const none = { color: "var(--muted)" };
   return (
-    <div className="grid gap-4 lg:min-h-[26rem] lg:grid-cols-[19rem_1fr]">
-      <div
-        className="flex flex-col items-center justify-center gap-2 rounded-[20px] border-2 px-5 py-6 text-center"
-        style={{ background: tint(hue, 22), borderColor: tint(hue, 50) }}
-      >
-        <FitFace chatter={chatter} size={4} />
+    <div className="h-full" style={{ containerType: "size" }}>
+      <div className="grid h-full grid-rows-[auto_minmax(0,1fr)] gap-2 @2xl:grid-cols-[minmax(12rem,19rem)_minmax(0,1fr)] @2xl:grid-rows-[minmax(0,1fr)] @2xl:gap-3">
         <div
-          className={`font-black leading-tight [overflow-wrap:anywhere] ${chatter.name.length > 13 ? "text-2xl" : chatter.name.length > 10 ? "text-3xl" : "text-4xl"}`}
+          className="flex min-h-0 min-w-0 items-center gap-3 rounded-[16px] border-2 px-3 py-2 @2xl:flex-col @2xl:justify-center @2xl:gap-1.5 @2xl:px-4 @2xl:py-3 @2xl:text-center"
+          style={{ background: tint(hue, 22), borderColor: tint(hue, 50) }}
         >
-          {chatter.name}
-        </div>
-        {chatter.emote && (
-          <div className="text-sm font-semibold" style={{ color: "var(--muted)" }}>
-            <Trademark />: <b>{chatter.emote}</b>
+          <FitFace chatter={chatter} max={4} className="h-16 w-24 shrink-0 @2xl:h-auto @2xl:max-h-40 @2xl:min-h-0 @2xl:w-full @2xl:flex-1" />
+          <div className="min-w-0 @2xl:w-full">
+            <div className={`font-black leading-tight [overflow-wrap:anywhere] ${NAME_SIZE(chatter.name)}`}>{chatter.name}</div>
+            {chatter.emote && (
+              <div className="truncate text-xs font-semibold @2xl:text-sm" style={none}>
+                <Trademark />: <b>{chatter.emote}</b>
+              </div>
+            )}
+            {p?.url && (
+              <a
+                href={p.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="mt-0.5 inline-flex items-center gap-1.5 text-xs font-bold underline @2xl:text-sm"
+                onClick={(e) => e.stopPropagation()}
+              >
+                {p.photoUrl && <img src={p.photoUrl} alt="" title="Profile photo" className="h-5 w-5 rounded-full object-cover @2xl:h-6 @2xl:w-6" />}
+                destiny.gg profile ↗
+              </a>
+            )}
           </div>
-        )}
-        {p?.url && (
-          <a
-            href={p.url}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="mt-1 flex items-center gap-2 text-sm font-bold underline"
-            onClick={(e) => e.stopPropagation()}
-          >
-            {p.photoUrl && <img src={p.photoUrl} alt="" title="Profile photo" className="h-7 w-7 rounded-full object-cover" />}
-            destiny.gg profile ↗
-          </a>
-        )}
-      </div>
-      <div className="flex flex-col gap-3">
-        {p === undefined && (
-          <Tile label="Profile">
-            <span className="font-semibold" style={{ color: "var(--muted)" }}>
-              Loading the profile…
-            </span>
-          </Tile>
-        )}
-        {p === null && (
-          <Tile label="Profile">
-            <Nothing text="No destiny.gg profile found under this name." emote="Hmm" />
-          </Tile>
-        )}
-        {p && (
-          <>
-            <div className="grid gap-3 sm:grid-cols-3">
-              <Tile label="Subscription" color={tier?.color}>
-                {tier ? (
-                  <div className="text-2xl font-black" style={{ color: tier.color }}>
-                    Tier {tier.n}
+        </div>
+        <div className="flex min-h-0 min-w-0 flex-col gap-2 @2xl:gap-3">
+          {p === undefined && (
+            <Tile label="Profile" fit>
+              <span className="font-semibold" style={none}>
+                Loading the profile…
+              </span>
+            </Tile>
+          )}
+          {p === null && (
+            <Tile label="Profile" fit>
+              <Nothing text="No destiny.gg profile found under this name." emote="Hmm" />
+            </Tile>
+          )}
+          {p && (
+            <>
+              <div className="grid shrink-0 grid-cols-3 gap-2 @2xl:gap-3">
+                <Tile label="Subscription" color={tier?.color} fit>
+                  <div className={big} style={tier ? { color: tier.color } : none}>
+                    {tier ? `Tier ${tier.n}` : "None"}
                   </div>
+                </Tile>
+                <Tile label="Team" color={team?.color} fit>
+                  <div className={`flex items-center gap-1.5 ${big}`} style={team ? { color: team.color } : none}>
+                    {team?.emote && (
+                      <span className="max-sm:hidden">
+                        <Emote name={team.emote} size={0.8} title="" />
+                      </span>
+                    )}
+                    {team?.name ?? "None"}
+                  </div>
+                </Tile>
+                <Tile label="Member for" color="var(--header)" fit>
+                  <div className={big} title={p.memberSince ? `Since ${p.memberSince}` : undefined}>
+                    {years === null ? "?" : years < 1 ? "<1 year" : yearsText(years)}
+                  </div>
+                </Tile>
+              </div>
+              <Tile label="Bio" fit className="max-h-[48%] min-h-0 shrink-0 overflow-y-auto">
+                {bio ? (
+                  <p className="whitespace-pre-line text-sm font-semibold [overflow-wrap:anywhere] @2xl:text-base">{bio}</p>
                 ) : (
-                  <div className="text-xl font-bold" style={{ color: "var(--muted)" }}>
-                    Not subscribed
-                  </div>
+                  <Nothing text="No bio" emote="SHRUGSTINY" size={0.7} />
                 )}
               </Tile>
-              <Tile label="Team" color={team?.color}>
-                {team ? (
-                  <div className="flex items-center gap-2 text-2xl font-black" style={{ color: team.color }}>
-                    {team.emote && <Emote name={team.emote} size={1} title="" />}
-                    {team.name}
-                  </div>
-                ) : (
-                  <div className="text-xl font-bold" style={{ color: "var(--muted)" }}>
-                    No team
-                  </div>
-                )}
+              <Tile label="Signature" fit className="flex min-h-0 flex-1 flex-col">
+                <Signature svg={p.signatureSvg} className="min-h-0 flex-1" />
               </Tile>
-              <Tile label="Member since" color="var(--header)">
-                <div className="hand text-3xl font-bold leading-none">{years === null ? "?" : yearsText(years)}</div>
-                <div className="text-sm font-semibold" style={{ color: "var(--muted)" }}>
-                  {p.memberSince ?? "Unknown"}
-                </div>
-              </Tile>
-            </div>
-            <Tile label="Bio" className="min-h-[5.5rem]">
-              {bio ? (
-                <p className="whitespace-pre-line text-lg font-semibold [overflow-wrap:anywhere]">{bio}</p>
-              ) : (
-                <Nothing text="No bio" emote="SHRUGSTINY" size={1} />
-              )}
-            </Tile>
-            <Tile label="Signature" className="flex flex-1 flex-col">
-              {p.signatureSvg ? (
-                <div
-                  className="relative mt-1 min-h-28 flex-1 [&_svg]:absolute [&_svg]:inset-0 [&_svg]:h-full [&_svg]:w-full"
-                  style={{ color: "var(--text)" }}
-                  // Rebuilt by the server from path data only (src/server/dgg-profile.ts).
-                  dangerouslySetInnerHTML={{ __html: p.signatureSvg }}
-                />
-              ) : (
-                <div className="flex min-h-28 flex-1 items-center justify-center">
-                  <Nothing text="No signature" emote="Hmm" size={1} />
-                </div>
-              )}
-            </Tile>
-          </>
-        )}
+            </>
+          )}
+        </div>
       </div>
     </div>
   );
 }
 
 /**
- * A chatter in a match: the swipe card, smaller. A band tinted by their team
+ * One side of a match: the swipe card for half the width, so two fit beside
+ * each other on a phone too. It fills its side; `free` (one of a group of
+ * equals, in a list that scrolls) takes its own height instead.
+ */
+function SideCard({ chatter, free = false }: { chatter: Chatter; free?: boolean }) {
+  const { p, team, tier, bio, years, hue } = useFacts(chatter);
+  const facts = p && [
+    { label: "Sub", text: tier ? `Tier ${tier.n}` : "Not subscribed", color: tier?.color },
+    { label: "Team", text: team?.name ?? "No team", color: team?.color },
+    { label: "Member", text: years === null ? "?" : years < 1 ? "<1 year" : yearsText(years), color: undefined },
+  ];
+  return (
+    <div className={`flex min-w-0 flex-col gap-2 ${free ? "" : "min-h-0 flex-1"}`} style={{ containerType: "inline-size" }}>
+      <div
+        className="flex shrink-0 flex-col items-center gap-1 rounded-[14px] border-2 p-2 text-center @sm:flex-row @sm:gap-3 @sm:p-3 @sm:text-left"
+        style={{ background: tint(hue, 22), borderColor: tint(hue, 50) }}
+      >
+        <FitFace chatter={chatter} max={2.4} className="h-12 w-full shrink-0 @sm:h-16 @sm:w-24" />
+        <div className="w-full min-w-0 @sm:flex-1">
+          <div className={`font-black leading-tight [overflow-wrap:anywhere] ${chatter.name.length > 13 ? "text-sm @sm:text-2xl" : chatter.name.length > 11 ? "text-base @sm:text-2xl" : "text-lg @sm:text-3xl"}`}>{chatter.name}</div>
+          <div className="flex flex-wrap items-center gap-x-3 text-xs font-semibold @max-sm:justify-center @sm:text-sm">
+            {chatter.emote && (
+              <span className="max-w-full truncate @max-sm:hidden" style={{ color: "var(--muted)" }}>
+                <Trademark />: <b>{chatter.emote}</b>
+              </span>
+            )}
+            {p?.url && (
+              <a href={p.url} target="_blank" rel="noopener noreferrer" className="font-bold underline" onClick={(e) => e.stopPropagation()}>
+                <span className="@max-sm:hidden">destiny.gg </span>profile ↗
+              </a>
+            )}
+          </div>
+        </div>
+      </div>
+      {p === undefined && <p className="text-sm font-semibold" style={{ color: "var(--muted)" }}>Loading the profile…</p>}
+      {p === null && <Nothing text="No profile found." emote="Hmm" />}
+      {facts && (
+        <>
+          <dl className="grid shrink-0 gap-x-3 gap-y-0.5 text-sm @sm:grid-cols-3 @sm:text-base">
+            {facts.map((f) => (
+              <div key={f.label} className="flex min-w-0 items-baseline justify-between gap-2 @sm:block">
+                <dt className="text-xs font-bold" style={{ color: "var(--muted)" }}>
+                  {f.label}
+                </dt>
+                <dd className="truncate font-black" style={{ color: f.color }}>
+                  {f.text}
+                </dd>
+              </div>
+            ))}
+          </dl>
+          <div className={`rounded-[14px] border-2 px-2.5 py-1.5 ${free ? "" : "max-h-[40%] min-h-9 shrink overflow-y-auto"}`} style={{ borderColor: "var(--panel-border)" }}>
+            {p.bio && bio ? (
+              <p className="whitespace-pre-line text-sm font-semibold [overflow-wrap:anywhere] @sm:text-base">{bio}</p>
+            ) : (
+              <Nothing text="No bio" emote="SHRUGSTINY" size={0.6} />
+            )}
+          </div>
+          <Signature svg={p.signatureSvg} className={free ? "h-16" : "max-h-56 min-h-0 flex-1 basis-0"} />
+        </>
+      )}
+    </div>
+  );
+}
+
+/**
+ * A chatter's whole profile (the vote page's dialog, and picking among equals).
+ * A band tinted by their team
  * (emote, name, profile link), then the same coloured tiles. The tiles go in
  * a row of three when the card is wide enough (a container query), else
  * stack, so groups of equals in columns still fit.

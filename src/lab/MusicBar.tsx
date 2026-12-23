@@ -97,7 +97,8 @@ export function MusicBar({
           changed();
         }}
         onPointerCancel={() => setHeld(false)}
-        className={`cozy-range ${small ? "w-16" : "w-24"}`}
+        // A phone has its own volume buttons, and its header no room.
+        className={`cozy-range ${small ? "w-16" : "w-24 max-sm:hidden"}`}
         aria-label="Volume"
         title={`Volume ${Math.round(level * 100)}%`}
       />

@@ -96,6 +96,7 @@ export function VotePage({
 
   const [awards, setAwards] = useState<Award[] | null | "locked">(null);
   const [voted, setVoted] = useState<Record<string, string[]>>({});
+  const [ranking, setRanking] = useState(false);
   useEffect(() => {
     if (me === undefined || !config) return;
     // Admins load from the admin list, so a locked site can still be previewed.
@@ -168,7 +169,7 @@ export function VotePage({
   const bannerRound = preview ? previewRound : round;
   return (
     <>
-      {bannerRound && (
+      {bannerRound && !ranking && (
         <div className="cozy-panel mb-4 flex flex-wrap items-center gap-3 px-5 py-3" style={{ background: "var(--highlight)" }}>
           <span className="cozy-chip coral">{bannerRound}</span>
           <span className="font-semibold">
@@ -176,7 +177,7 @@ export function VotePage({
           </span>
         </div>
       )}
-      <Ballot awards={shown} me={me} preview={preview} voted={voted} setVoted={setVoted} end={end} />
+      <Ballot awards={shown} me={me} preview={preview} voted={voted} setVoted={setVoted} end={end} onRanking={setRanking} />
     </>
   );
 }
@@ -188,6 +189,7 @@ function Ballot({
   voted,
   setVoted,
   end,
+  onRanking,
 }: {
   awards: Award[];
   me: Me;
@@ -195,6 +197,8 @@ function Ballot({
   voted: Record<string, string[]>;
   setVoted: React.Dispatch<React.SetStateAction<Record<string, string[]>>>;
   end: number | null;
+  /** A top 10 is being made: the page around it makes way. */
+  onRanking: (on: boolean) => void;
 }) {
   const box = useRef<HTMLDivElement>(null);
   const grid = useRef<HTMLDivElement>(null);
@@ -259,6 +263,15 @@ function Ballot({
       else next.add(k);
       return next;
     });
+
+  // Making a top 10 takes the whole window (RankChatters.tsx), so what's around it goes: it was half a screen of notices.
+  const ranking = !!award?.points && !mine && !explaining;
+  useEffect(() => {
+    onRanking(ranking);
+    if (ranking) scrollTo({ top: 0 });
+    return () => onRanking(false);
+  }, [ranking]);
+  const alone = ranking && awards.length === 1;
 
   // A single pick gets a box drawn round it by hand.
   useEffect(() => {
@@ -412,13 +425,13 @@ function Ballot({
 
   return (
     <div className="space-y-4">
-      {preview && (
+      {preview && !ranking && (
         <div className="cozy-panel flex flex-wrap items-center gap-3 px-5 py-3" style={{ background: "var(--highlight)" }}>
           <span className="cozy-chip coral">Preview</span>
           <span className="font-semibold">The voting page as voters will see it. Votes cast here aren't saved.</span>
         </div>
       )}
-      {!preview && !me && (
+      {!preview && !me && !ranking && (
         <div className="cozy-panel flex flex-wrap items-center gap-3 px-5 py-3">
           <span className="font-semibold">Sign in with your destiny.gg account to vote. You can look around first.</span>
           <a className="cozy-btn primary ml-auto" href="/signin?next=/vote">
@@ -427,7 +440,7 @@ function Ballot({
         </div>
       )}
 
-      <div className="grid gap-5 md:grid-cols-[260px_1fr]">
+      <div className={alone ? "" : ranking ? "grid gap-5 xl:grid-cols-[260px_minmax(0,1fr)]" : "grid gap-5 md:grid-cols-[260px_minmax(0,1fr)]"}>
         <Dialog.Root open={!!profileOf} onOpenChange={(o) => !o && setProfileOf(null)}>
           <Dialog.Portal>
             <Dialog.Overlay className="fixed inset-0 z-50 bg-black/40" />
@@ -460,7 +473,7 @@ function Ballot({
         </Dialog.Root>
 
         {/* The ballot: every award, what's done, and where you are. */}
-        <aside className="cozy-panel h-fit p-3 md:sticky md:top-[calc(var(--lab-header,64px)+1rem)]">
+        <aside className={`cozy-panel h-fit p-3 ${alone ? "hidden" : ranking ? "max-xl:hidden" : awards.length === 1 && !mine && !done ? "max-md:hidden" : ""} md:sticky md:top-[calc(var(--lab-header,64px)+1rem)]`}>
           <div className="flex items-center justify-between px-2 pb-2">
             <span className="font-black">Your ballot</span>
             <span className="cozy-chip">
@@ -500,13 +513,13 @@ function Ballot({
           )}
         </aside>
 
-        <section ref={box} className="cozy-panel relative min-h-[28rem] scroll-mt-[calc(var(--lab-header,64px)+1rem)] overflow-hidden p-6">
+        <section ref={box} className={`relative scroll-mt-[calc(var(--lab-header,64px)+1rem)] ${ranking ? "min-w-0" : "cozy-panel min-h-[28rem] overflow-hidden p-4 sm:p-6"}`}>
           {layer}
           {explaining === "ranked" && <RankedTutorial onDone={() => explain("ranked", false)} />}
           {explaining === "points" && <PointsTutorial onDone={() => explain("points", false)} />}
           {award && !explaining && (
             <div className="space-y-5">
-              <div className="flex flex-wrap gap-2">
+              <div className={ranking ? "hidden" : "flex flex-wrap gap-2"}>
                 <span className="cozy-chip coral">
                   Award {step + 1} of {awards.length}
                 </span>
@@ -522,7 +535,7 @@ function Ballot({
                 </span>
                 {mine && <span className="cozy-chip">Voted</span>}
               </div>
-              <div>
+              <div className={ranking ? "hidden" : ""}>
                 <h2 className="text-3xl font-black">{award.title}</h2>
                 {award.description && (
                   <p className="mt-1 font-semibold" style={{ color: "var(--muted)" }}>
@@ -539,16 +552,6 @@ function Ballot({
                     </button>
                   </p>
                 )}
-                {award.points && !mine && (
-                  <p className="mt-1 text-sm font-semibold" style={{ color: "var(--muted)" }}>
-                    Swipe through everyone (yes, no or maybe), then pick between your yeses two at a time. Your top 10
-                    gets points: 10 for first down to 1 for tenth, shared by any you rank equal. Everyone's points are
-                    added up. Your progress is kept in this browser until you cast it.{" "}
-                    <button type="button" className="underline" onClick={() => explain("points", true)}>
-                      How does this work?
-                    </button>
-                  </p>
-                )}
               </div>
 
               {award.points && (
@@ -557,6 +560,7 @@ function Ballot({
                   admin={canPreview(me)}
                   preview={preview}
                   mine={mine ? (places[award.id] ?? mine.map((id) => [id])) : null}
+                  onHelp={() => explain("points", true)}
                   canCast={!!me || preview}
                   casting={casting}
                   onCast={cast}
@@ -832,6 +836,7 @@ function PointsBallot({
   admin,
   preview,
   mine,
+  onHelp,
   canCast,
   casting,
   onCast,
@@ -840,6 +845,7 @@ function PointsBallot({
   admin: boolean;
   preview: boolean;
   mine: Places | null;
+  onHelp: () => void;
   canCast: boolean;
   casting: boolean;
   onCast: (e: React.MouseEvent, top: Places) => void;
@@ -870,6 +876,19 @@ function PointsBallot({
       chatters={chatters}
       storageKey={topTenKey(award.id, preview)}
       title="Your top 10"
+      tools={
+        <>
+          {preview && <span className="cozy-chip coral max-lg:hidden">Preview: nothing is saved</span>}
+          {!canCast && (
+            <a className="font-bold underline max-lg:hidden" href="/signin?next=/vote">
+              Sign in to vote
+            </a>
+          )}
+          <button type="button" className="font-semibold underline max-lg:hidden" style={{ color: "var(--muted)" }} onClick={onHelp}>
+            How does this work?
+          </button>
+        </>
+      }
       done={(top) => (
         <div className="cozy-panel flex flex-wrap items-center gap-3 px-5 py-4">
           {canCast ? (

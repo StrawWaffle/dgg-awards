@@ -78,7 +78,8 @@ class Music {
     // Chromium builds without proprietary codecs.
     const aac = new Audio().canPlayType('audio/mp4; codecs="mp4a.40.2"') !== "";
     this.audio = new Audio(aac ? "/lab/black-lover.m4a" : "/lab/black-lover.mp3");
-    this.audio.preload = "auto";
+    // 2.4 MB: fetched when it's first played, not on every visit.
+    this.audio.preload = "none";
     // Looping by hand: from the end straight to where the fade-in starts,
     // skipping the 2 s of silence at the top. The song's own fade out and in
     // stay, as the way round.

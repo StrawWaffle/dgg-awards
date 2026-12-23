@@ -201,8 +201,11 @@ export function PointsTutorial({ onDone }: { onDone: () => void }) {
   ];
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="cozy-chip coral">Before the next award</span>
+        <button type="button" className="cozy-btn rank-tool" onClick={onDone}>
+          Skip to the vote
+        </button>
       </div>
       <div>
         <h2 className="text-3xl font-black">How your top 10 works</h2>

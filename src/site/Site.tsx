@@ -324,7 +324,7 @@ export function Site() {
           </main>
         )}
         {p === "vote" && (
-          <main className="mx-auto max-w-7xl px-4 py-6">
+          <main className="page-room mx-auto max-w-7xl px-3 pt-3 pb-4 sm:px-4 sm:pt-5 sm:pb-6">
             <VotePage
               me={me}
               config={shown}
@@ -336,7 +336,7 @@ export function Site() {
           </main>
         )}
         {p === "results" && (
-          <main className="mx-auto max-w-7xl px-4 py-6">
+          <main className="page-room mx-auto max-w-7xl px-4 py-6">
             <ResultsPage me={me} config={shown} preview={previewing && stage === "results"} realVotes={admin} onHome={go("home")} />
           </main>
         )}
@@ -364,7 +364,7 @@ export function Site() {
           </main>
         )}
         {p === "2025" && (
-          <main className="mx-auto max-w-7xl px-4 py-6">
+          <main className="page-room mx-auto max-w-7xl px-4 py-6">
             <Summary
               load={loadArchive2025}
               title="The 2025 results"
@@ -408,10 +408,10 @@ export function Site() {
       <EmoteBackdrop />
       <header
         ref={header}
-        className={`sticky top-0 z-30 px-4 py-2.5 ${stageFull && page === "lab" && labView === "stage" ? "hidden" : ""}`}
+        className={`lab-top sticky top-0 z-30 px-3 py-2 sm:px-4 sm:py-2.5 ${stageFull && page === "lab" && labView === "stage" ? "hidden" : ""}`}
         style={{ background: "var(--header)" }}
       >
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5">
           <div ref={jumpMenu.box} className="relative" {...(previewing ? jumpMenu.hover : {})}>
             <a
               href={pathOf("home", stage)}
@@ -425,7 +425,7 @@ export function Site() {
                 }
                 jump("home", stage)(e);
               }}
-              className="cozy-logo block rounded-xl border-2 px-4 py-1 text-lg font-black tracking-widest uppercase"
+              className="cozy-logo block rounded-xl border-2 px-2.5 py-1 text-sm font-black tracking-wide uppercase sm:px-4 sm:text-lg sm:tracking-widest"
               style={{ background: "var(--cream)", borderColor: "var(--panel-border)", color: "var(--text)", boxShadow: "0 3px 0 rgb(0 0 0 / 0.15)" }}
               aria-haspopup={previewing ? "menu" : undefined}
               aria-expanded={previewing ? jumpMenu.open : undefined}
@@ -491,7 +491,7 @@ export function Site() {
               </div>
             )}
           </div>
-          <nav aria-label="Pages" className="flex flex-wrap gap-1">
+          <nav aria-label="Pages" className="flex flex-wrap gap-1 max-sm:order-last max-sm:w-full">
             {tabs.map((t) => (
               <a
                 key={t.page}
