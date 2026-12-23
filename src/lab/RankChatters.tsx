@@ -230,11 +230,11 @@ export function TopTen({
   // A yes cheers with the chatter's emote in the strip under the controls:
   // out of the way of the card, and on the page, so it outlasts the card
   // (each card is a fresh Swipe).
-  const [cheer, fire] = useBursts();
+  const [cheer, fire] = useBursts({ spill: true });
   const strip = useRef<HTMLDivElement>(null);
   const onYes = (emote: string) => {
     const el = strip.current;
-    if (el) fire(emote, el.clientWidth / 2 - 20, el.clientHeight - 48, 7, 2600);
+    if (el) fire(emote, el.clientWidth / 2 - 20, el.clientHeight - 48, 7, 2600, 2.2);
   };
   // Backspace steps back, like the button.
   useKeydown((e) => {
