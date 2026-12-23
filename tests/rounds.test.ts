@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { type Timing, nextOpening, openPart, roundNow, roundsOf, shownNow, votableNow } from "@/lib/rounds";
+import { type Timing, nextOpening, openPart, roundNow, roundsOf, shownNow, votableNow, votingSteps } from "@/lib/rounds";
 
 const site = { viewingMode: "voting", startTime: "1000", endTime: "2000" };
 const main: Timing = { id: "ally", nominees: 3 };
@@ -94,5 +94,24 @@ describe("a round with an award a day (DGGer's groups, 2026-12-18)", () => {
     const same = groups.map((g) => ({ ...g, opensAt: 1000, closesAt: 1299 }));
     expect(roundsOf(same)[0]!.windows).toBeUndefined();
     expect(openPart(roundsOf(same)[0]!, 1050)).toEqual({ name: "G", closesAt: 1299 });
+  });
+});
+
+describe("votingSteps: the front page's plan", () => {
+  const rounds = [
+    { name: "DGGer wildcards", opensAt: 100, closesAt: 199 },
+    { name: "DGGer group stage", opensAt: 300, closesAt: 499, windows: [{ title: "DGGer Group A", opensAt: 300, closesAt: 399 }] },
+  ];
+  const states = (now: number, mode = "voting") => votingSteps({ ...site, viewingMode: mode }, rounds, now).map((s) => `${s.kind} ${s.state}`);
+  test("where we are, through the year", () => {
+    expect(states(50)).toEqual(["wildcards next", "groups later", "main later"]);
+    expect(states(150)).toEqual(["wildcards now", "groups next", "main later"]);
+    expect(states(250)).toEqual(["wildcards done", "groups next", "main later"]);
+    expect(states(350)).toEqual(["wildcards done", "groups now", "main next"]);
+    expect(states(1500)).toEqual(["wildcards done", "groups done", "main now"]);
+  });
+  test("nothing is open while the site is locked, and one vote needs no plan", () => {
+    expect(states(150, "locked")).toEqual(["wildcards next", "groups later", "main later"]);
+    expect(votingSteps(site, [], 150)).toEqual([]);
   });
 });

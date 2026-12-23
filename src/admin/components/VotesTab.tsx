@@ -1,8 +1,9 @@
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Section } from "@/admin/components/Section";
 import { Button, ErrorText, inputClass } from "@/admin/components/editor/fields";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { type VoteFilter, fetchAllVotes, fetchConfig, fetchVoteStats, getVoteResults } from "@/lib/queries";
+import { DGGER } from "@/lib/dgger";
+import { type VoteFilter, fetchBallots, fetchConfig, fetchVoteStats, getVoteResults } from "@/lib/queries";
 
 const number = new Intl.NumberFormat();
 const dateTime = new Intl.DateTimeFormat(undefined, { dateStyle: "short", timeStyle: "short" });
@@ -13,6 +14,13 @@ export function VotesTab() {
   // some were kept earlier.
   const config = useQuery({ queryKey: ["config"], queryFn: fetchConfig });
   const ipOn = config.data?.recordIp === "on";
+  // The award whose standings show; until one is picked, the one with the newest ballot.
+  const [picked, setPicked] = useState<string | null>(null);
+  const newest = useQuery({ queryKey: ["votes", 0, {}], queryFn: () => fetchBallots(0) });
+  const award = picked ?? newest.data?.ballots[0]?.categoryId ?? null;
+  const standings = useRef<HTMLDivElement>(null);
+  const list = useRef<HTMLDivElement>(null);
+  const show = (el: HTMLDivElement | null) => el?.scrollIntoView({ block: "start", behavior: "smooth" });
   return (
     <div className="space-y-6">
       <p className="flex flex-wrap items-center gap-3 text-sm">
@@ -24,8 +32,31 @@ export function VotesTab() {
           Ballots
         </a>
       </p>
-      <Stats onFilterIp={(ip) => setFilter({ ip })} ipOn={ipOn} />
-      <VoteList filter={filter} setFilter={setFilter} ipOn={ipOn} />
+      <Totals />
+      <div ref={standings} className="scroll-mt-20">
+        <Standings
+          award={award}
+          setAward={setPicked}
+          onNominee={(awardId, nomineeId) => {
+            setFilter({ awardId, nomineeId });
+            show(list.current);
+          }}
+        />
+      </div>
+      <div ref={list} className="scroll-mt-20">
+        <BallotList filter={filter} setFilter={setFilter} ipOn={ipOn} />
+      </div>
+      <Stats
+        onAward={(id) => {
+          setPicked(id);
+          show(standings.current);
+        }}
+        onFilterIp={(ip) => {
+          setFilter({ ip });
+          show(list.current);
+        }}
+        ipOn={ipOn}
+      />
     </div>
   );
 }
@@ -48,10 +79,141 @@ function leading(award: Results[number] | undefined): string {
   return `${names} · ${number.format(top.count)} (${top.percentage}%)`;
 }
 
-function Stats({ onFilterIp, ipOn }: { onFilterIp: (ip: string) => void; ipOn: boolean }) {
-  const stats = useQuery({ queryKey: ["vote-stats"], queryFn: fetchVoteStats, refetchInterval: 30000 });
-  // The same count as the results reveal (admins can see it in any mode).
-  const results = useQuery({ queryKey: ["vote-results"], queryFn: () => getVoteResults(true), refetchInterval: 60000 });
+const useStats = () => useQuery({ queryKey: ["vote-stats"], queryFn: fetchVoteStats, refetchInterval: 30000 });
+// The same count as the results reveal (admins can see it in any mode).
+const useResults = () => useQuery({ queryKey: ["vote-results"], queryFn: () => getVoteResults(true), refetchInterval: 60000 });
+
+function Totals() {
+  const stats = useStats();
+  if (!stats.data) return null;
+  const s = stats.data;
+  return (
+    <p className="text-sm">
+      <b>{number.format(s.voters)}</b> voters cast <b>{number.format(s.ballots)}</b> ballots.{" "}
+      <span className="text-neutral-600">{number.format(s.users)} people have signed in.</span>
+    </p>
+  );
+}
+
+const TOP = 10;
+
+/** Everyone in one award, best first, as the results would count them now. */
+function Standings({
+  award,
+  setAward,
+  onNominee,
+}: {
+  award: string | null;
+  setAward: (id: string) => void;
+  /** Show the ballots naming this nominee. */
+  onNominee: (awardId: string, nomineeId: string) => void;
+}) {
+  const [all, setAll] = useState(false);
+  const results = useResults();
+  if (results.isPending) return <p className="text-sm">Loading…</p>;
+  if (results.isError) return <ErrorText>Couldn't count the votes: {results.error.message}</ErrorText>;
+  const voted = results.data.filter((r) => r.totalVotes > 0);
+  const r = voted.find((x) => x.categoryId === award) ?? voted[0];
+  if (!r) return <p className="text-sm text-neutral-600">No votes yet.</p>;
+
+  // The results are last place first, for the reveal.
+  const rows = [...r.options].reverse().map((o) => ({
+    id: o.id,
+    title: o.title,
+    first: o.count,
+    points: "points" in o ? (o.points ?? 0) : null,
+    placed: "placed" in o ? (o.placed ?? 0) : null,
+  }));
+  const points = r.votingStyle === "points";
+  const score = (x: (typeof rows)[number]) => (points ? x.points! : x.first);
+  const level = (a: (typeof rows)[number], b: (typeof rows)[number]) => score(a) === score(b) && a.first === b.first && a.placed === b.placed;
+  // Those level share a place. A runoff's order isn't its first choices, so there it's just the order.
+  const place = (i: number): number => (i > 0 && r.votingStyle !== "ranked" && level(rows[i]!, rows[i - 1]!) ? place(i - 1) : i + 1);
+  const most = Math.max(1, ...rows.map(score));
+  // The wildcards: who'd go through now, everyone level with the last of them too (src/server/auto-advance.ts).
+  let through = 0;
+  if (r.categoryId === DGGER.wildcards) {
+    through = Math.min(DGGER.wildcardsThrough, rows.length);
+    while (through < rows.length && level(rows[through]!, rows[through - 1]!)) through++;
+  }
+  const shown = all ? rows : rows.slice(0, Math.max(TOP, through));
+  const cols = points ? 5 : 3;
+
+  return (
+    <Section id="votes-standings" title="Standings" aside={`${number.format(r.totalVotes)} ballots`}>
+      <div className="space-y-3 p-3">
+        <div className="flex flex-wrap items-center gap-3 text-sm">
+          <select className={`${inputClass} w-72! max-w-full`} aria-label="Award" value={r.categoryId} onChange={(e) => setAward(e.currentTarget.value)}>
+            {voted.map((x) => (
+              <option key={x.categoryId} value={x.categoryId}>
+                {x.categoryTitle} ({number.format(x.totalVotes)})
+              </option>
+            ))}
+          </select>
+          <span className="text-neutral-600">
+            {points
+              ? "10 points for first, down to 1 for tenth."
+              : r.votingStyle === "ranked"
+                ? "In the order the runoff puts them. For who goes through from a group, see the Rounds tab."
+                : "One vote each."}{" "}
+            Click a name to see the ballots with it.
+          </span>
+        </div>
+        <div className="overflow-x-auto rounded border border-neutral-200 bg-white">
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="border-b border-neutral-200 text-left text-xs text-neutral-600">
+                <th className="w-10 px-3 py-2 text-right font-medium">#</th>
+                <th className="px-3 py-2 font-medium">Nominee</th>
+                <th className="px-3 py-2 font-medium">{points ? "Points" : r.votingStyle === "ranked" ? "First choices" : "Votes"}</th>
+                {points && <th className="px-3 py-2 text-right font-medium">In a top 10</th>}
+                {points && <th className="px-3 py-2 text-right font-medium">First places</th>}
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-neutral-100">
+              {shown.flatMap((x, i) => [
+                <tr key={x.id} className="hover:bg-neutral-50">
+                  <td className="px-3 py-1.5 text-right text-neutral-600 tabular-nums">{place(rows.indexOf(x))}</td>
+                  <td className="px-3 py-1.5">
+                    <button type="button" className="text-left hover:underline" onClick={() => onNominee(r.categoryId, x.id)}>
+                      {x.title}
+                    </button>
+                  </td>
+                  <td className="w-2/5 px-3 py-1.5">
+                    <div className="flex items-center gap-2">
+                      <span className="w-14 shrink-0 text-right tabular-nums">{number.format(score(x))}</span>
+                      <span className="h-2 bg-neutral-400" style={{ width: `${(score(x) / most) * 75}%` }} />
+                    </div>
+                  </td>
+                  {points && (
+                    <td className="px-3 py-1.5 text-right whitespace-nowrap tabular-nums">
+                      {number.format(x.placed ?? 0)} <span className="text-neutral-600">({Math.round(((x.placed ?? 0) / r.totalVotes) * 100)}%)</span>
+                    </td>
+                  )}
+                  {points && <td className="px-3 py-1.5 text-right tabular-nums">{number.format(x.first)}</td>}
+                </tr>,
+                ...(i + 1 === through
+                  ? [
+                      <tr key="through">
+                        <td colSpan={cols} className="border-t-2! border-emerald-700! bg-neutral-50 px-3 py-1 text-xs text-neutral-600">
+                          The {through} above would join the groups if voting closed now.
+                        </td>
+                      </tr>,
+                    ]
+                  : []),
+              ])}
+            </tbody>
+          </table>
+        </div>
+        {rows.length > Math.max(TOP, through) && <Button onClick={() => setAll(!all)}>{all ? "Show fewer" : `Show all ${rows.length}`}</Button>}
+      </div>
+    </Section>
+  );
+}
+
+function Stats({ onAward, onFilterIp, ipOn }: { onAward: (id: string) => void; onFilterIp: (ip: string) => void; ipOn: boolean }) {
+  const stats = useStats();
+  const results = useResults();
   const byAward = new Map((results.data ?? []).map((r) => [r.categoryId, r]));
   if (stats.isPending) return <p className="text-sm">Loading…</p>;
   if (stats.isError) return <ErrorText>Couldn't load the totals: {stats.error.message}</ErrorText>;
@@ -60,15 +222,19 @@ function Stats({ onFilterIp, ipOn }: { onFilterIp: (ip: string) => void; ipOn: b
 
   return (
     <>
-      <p className="text-sm">
-        <b>{number.format(s.voters)}</b> voters cast <b>{number.format(s.ballots)}</b> ballots.{" "}
-        <span className="text-neutral-600">{number.format(s.users)} people have signed in.</span>
-      </p>
       <div className="grid items-start gap-6 lg:grid-cols-[3fr_2fr]">
         <Table id="categories" title="Ballots per category" head={["Category", "Ballots", "Leading"]}>
           {s.categories.map((c) => (
             <tr key={c.id}>
-              <td className="px-3 py-1.5">{c.title}</td>
+              <td className="px-3 py-1.5">
+                {c.ballots > 0 ? (
+                  <button type="button" className="text-left hover:underline" onClick={() => onAward(c.id)}>
+                    {c.title}
+                  </button>
+                ) : (
+                  c.title
+                )}
+              </td>
               <td className="w-1/4 px-3 py-1.5">
                 <div className="flex items-center gap-2">
                   <span className="w-12 shrink-0 text-right tabular-nums">{number.format(c.ballots)}</span>
@@ -151,126 +317,149 @@ function Table({
   );
 }
 
-function VoteList({ filter, setFilter, ipOn }: { filter: VoteFilter; setFilter: (f: VoteFilter) => void; ipOn: boolean }) {
+/** Every ballot whole, one row each, filtered as you type. */
+function BallotList({ filter, setFilter, ipOn }: { filter: VoteFilter; setFilter: (f: VoteFilter) => void; ipOn: boolean }) {
   const [page, setPage] = useState(0);
-  const [user, setUser] = useState("");
-  const [ip, setIp] = useState("");
+  const [name, setName] = useState(filter.name ?? "");
   const [shown, setShown] = useState(filter);
-  // A click in the totals (an IP) replaces the filter; keep the inputs in step.
+  // A new filter, from here or a click in the standings: back to the first page.
   if (shown !== filter) {
     setShown(filter);
-    setUser(filter.name ?? filter.uid?.toString() ?? "");
-    setIp(filter.ip ?? "");
+    setName(filter.name ?? "");
     setPage(0);
   }
+  // Typing filters by itself, a moment after the last key.
+  useEffect(() => {
+    if (name.trim() === (filter.name ?? "")) return;
+    const t = setTimeout(() => setFilter({ ...filter, name: name.trim() || undefined }), 300);
+    return () => clearTimeout(t);
+  }, [name, filter, setFilter]);
 
+  const results = useResults();
+  const voted = (results.data ?? []).filter((r) => r.totalVotes > 0);
+  const nominees = [...(voted.find((r) => r.categoryId === filter.awardId)?.options ?? [])].sort((a, b) => a.title.localeCompare(b.title));
   const votes = useQuery({
     queryKey: ["votes", page, filter],
-    queryFn: () => fetchAllVotes(page, filter),
+    queryFn: () => fetchBallots(page, filter),
     placeholderData: keepPreviousData,
     refetchInterval: 30000,
   });
-  const hasNext = votes.data?.length === 100;
-  const showIp = ipOn || !!filter.ip || !!votes.data?.some((v) => v.ip);
+  const total = votes.data?.total ?? 0;
+  const pages = Math.max(1, Math.ceil(total / 50));
+  const showIp = ipOn || !!filter.ip || !!votes.data?.ballots.some((b) => b.ip);
   const filtered = Object.values(filter).some((v) => v !== undefined);
 
-  const apply = (f: VoteFilter) => setFilter(f);
-  const submit = () => {
-    const u = user.trim();
-    apply({
-      ...(u ? (/^-?\d+$/.test(u) ? { uid: Number(u) } : { name: u }) : {}),
-      ...(ip.trim() ? { ip: ip.trim() } : {}),
-    });
-  };
-
   return (
-    <Section id="votes-list" title="All votes" aside={`page ${page + 1}`}>
+    <Section id="votes-list" title="Ballots" aside={votes.data && `${number.format(total)}${filtered ? " found" : ""}`}>
       <div className="space-y-3 p-3">
-        <form
-          className="flex flex-wrap items-end gap-3"
-          onSubmit={(e) => {
-            e.preventDefault();
-            submit();
-          }}
-        >
-          <span className="mr-auto" />
+        <div className="flex flex-wrap items-center gap-3">
           <input
-            className={`${inputClass} w-48!`}
-            placeholder="Voter name or uid"
-            aria-label="Voter name or uid"
-            value={user}
-            onChange={(e) => setUser(e.currentTarget.value)}
+            type="search"
+            className={`${inputClass} w-72!`}
+            placeholder="Voter's name, or part of it"
+            aria-label="Voter's name, or part of it"
+            value={name}
+            onChange={(e) => setName(e.currentTarget.value)}
           />
-          {showIp && (
-            <input
-              className={`${inputClass} w-48!`}
-              placeholder="IP address"
-              aria-label="IP address"
-              value={ip}
-              onChange={(e) => setIp(e.currentTarget.value)}
-            />
-          )}
-          <Button type="submit">Filter</Button>
-          {filtered && <Button onClick={() => apply({})}>Clear</Button>}
-        </form>
+          <select
+            className={`${inputClass} w-72!`}
+            aria-label="Award"
+            value={filter.awardId ?? ""}
+            onChange={(e) => setFilter({ ...filter, awardId: e.currentTarget.value || undefined, nomineeId: undefined })}
+          >
+            <option value="">Every award</option>
+            {voted.map((r) => (
+              <option key={r.categoryId} value={r.categoryId}>
+                {r.categoryTitle}
+              </option>
+            ))}
+          </select>
+          <select
+            className={`${inputClass} w-72! disabled:bg-neutral-100 disabled:text-neutral-500`}
+            aria-label="Voted for"
+            disabled={!filter.awardId}
+            value={filter.nomineeId ?? ""}
+            onChange={(e) => setFilter({ ...filter, nomineeId: e.currentTarget.value || undefined })}
+          >
+            <option value="">{filter.awardId ? "Voted for anyone" : "Voted for (pick an award first)"}</option>
+            {nominees.map((o) => (
+              <option key={o.id} value={o.id}>
+                {o.title}
+              </option>
+            ))}
+          </select>
+          {filter.ip && <span className="text-sm">From {filter.ip}</span>}
+          {filtered && <Button onClick={() => setFilter({})}>Clear</Button>}
+        </div>
 
-        {votes.isError && <ErrorText>Couldn't load the votes: {votes.error.message}</ErrorText>}
+        {votes.isError && <ErrorText>Couldn't load the ballots: {votes.error.message}</ErrorText>}
 
-        <div className="overflow-x-auto rounded border border-neutral-200 bg-white">
+        <div className={`overflow-x-auto rounded border border-neutral-200 bg-white ${votes.isPlaceholderData ? "opacity-60" : ""}`}>
           <table className="w-full text-sm">
             <thead>
               <tr className="border-b border-neutral-200 text-left text-xs text-neutral-600">
                 <th className="px-3 py-2 font-medium">When</th>
                 <th className="px-3 py-2 font-medium">Voter</th>
                 {showIp && <th className="px-3 py-2 font-medium">IP</th>}
-                <th className="px-3 py-2 font-medium">Category</th>
-                <th className="px-3 py-2 font-medium">Nominee</th>
+                {!filter.awardId && <th className="px-3 py-2 font-medium">Award</th>}
+                <th className="px-3 py-2 font-medium">Ballot</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-neutral-100">
-              {votes.data?.map((v) => (
-                <tr key={`${v.uid}-${v.categoryId}-${v.optionId}`} className="hover:bg-neutral-50">
-                  <td className="px-3 py-1.5 whitespace-nowrap text-neutral-600">{dateTime.format(new Date(v.at))}</td>
+              {votes.data?.ballots.map((b) => (
+                <tr key={`${b.uid}-${b.categoryId}`} className="align-top hover:bg-neutral-50">
+                  <td className="px-3 py-1.5 whitespace-nowrap text-neutral-600">{dateTime.format(new Date(b.at))}</td>
                   <td className="px-3 py-1.5">
-                    <button type="button" className="hover:underline" onClick={() => apply({ uid: v.uid })}>
-                      {v.name}
+                    <button type="button" className="hover:underline" title="Only this voter" onClick={() => setFilter({ name: b.name })}>
+                      {b.name}
                     </button>
                   </td>
                   {showIp && (
                     <td className="px-3 py-1.5">
-                      {v.ip && (
-                        <button type="button" className="hover:underline" onClick={() => apply({ ip: v.ip! })}>
-                          {v.ip}
+                      {b.ip && (
+                        <button type="button" className="hover:underline" onClick={() => setFilter({ ip: b.ip! })}>
+                          {b.ip}
                         </button>
                       )}
                     </td>
                   )}
-                  <td className="px-3 py-1.5">{v.categoryTitle}</td>
+                  {!filter.awardId && <td className="px-3 py-1.5">{b.categoryTitle}</td>}
                   <td className="px-3 py-1.5">
-                    {v.optionTitle ?? v.optionId}
-                    {v.rank > 1 && <span className="text-neutral-500"> (choice {v.rank})</span>}
+                    {b.choices.length === 1 && b.choices[0]!.rank === 1 ? (
+                      b.choices[0]!.title
+                    ) : (
+                      // Equals share their number.
+                      <ol className="flex flex-wrap gap-x-4 gap-y-0.5">
+                        {b.choices.map((c) => (
+                          <li key={c.id} className={c.id === filter.nomineeId ? "font-bold" : ""}>
+                            <span className="text-neutral-500 tabular-nums">{c.rank}.</span> {c.title}
+                          </li>
+                        ))}
+                      </ol>
+                    )}
                   </td>
                 </tr>
               ))}
             </tbody>
           </table>
-          {votes.data?.length === 0 && <p className="p-6 text-center text-sm text-neutral-600">No votes found.</p>}
+          {votes.data?.ballots.length === 0 && <p className="p-6 text-center text-sm text-neutral-600">No ballots found.</p>}
         </div>
 
-        <div className="flex items-center justify-between">
-          <span className="text-xs text-neutral-600">
-            Page {page + 1}
-            {votes.isPlaceholderData && " (loading…)"}
-          </span>
-          <div className="flex gap-2">
-            <Button onClick={() => setPage((p) => Math.max(0, p - 1))} disabled={page === 0}>
-              Previous
-            </Button>
-            <Button onClick={() => setPage((p) => p + 1)} disabled={!hasNext || votes.isPlaceholderData}>
-              Next
-            </Button>
+        {pages > 1 && (
+          <div className="flex items-center justify-between">
+            <span className="text-xs text-neutral-600">
+              Page {page + 1} of {pages}
+            </span>
+            <div className="flex gap-2">
+              <Button onClick={() => setPage((p) => Math.max(0, p - 1))} disabled={page === 0}>
+                Previous
+              </Button>
+              <Button onClick={() => setPage((p) => p + 1)} disabled={page + 1 >= pages || votes.isPlaceholderData}>
+                Next
+              </Button>
+            </div>
           </div>
-        </div>
+        )}
       </div>
     </Section>
   );

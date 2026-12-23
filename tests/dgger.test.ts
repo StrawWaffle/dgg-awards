@@ -55,7 +55,7 @@ describe("thanksFor", () => {
   const wildcards = { id: DGGER.wildcards, closesAt: 1798088399 };
   const rounds = [{ opensAt: 1798002000 }, { opensAt: 1798261200 }];
   test("the wildcards say when the groups open", () => {
-    expect(thanksFor([wildcards], rounds, "en-US")).toMatch(/^Your top 10 is in\. The top 5 wildcards join the groups, which open for voting on December 2[56]\.$/);
+    expect(thanksFor([wildcards], rounds)).toBe("Your top 10 is in. The top 5 wildcards join the groups, which open for voting on December 26.");
     expect(thanksFor([wildcards], rounds.slice(0, 1))).toBe("Your top 10 is in. The top 5 wildcards join the groups.");
   });
   test("a group goes to the final, and only the main vote is revealed on stream", () => {

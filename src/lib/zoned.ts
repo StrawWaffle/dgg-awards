@@ -7,6 +7,10 @@
 export const SITE_TIME_ZONE = "America/New_York";
 export const SITE_TIME_ZONE_LABEL = "Miami time";
 
+/** A voting day as announced, in Miami's calendar: "December 26" ("Dec 26" when short). */
+export const siteDay = (seconds: number, month: "long" | "short" = "long") =>
+  new Intl.DateTimeFormat("en-US", { timeZone: SITE_TIME_ZONE, month, day: "numeric" }).format(new Date(seconds * 1000));
+
 /** The zone's offset from UTC at an instant, in minutes (Eastern in winter: -300). */
 export function offsetMinutes(ms: number, timeZone = SITE_TIME_ZONE) {
   const parts = Object.fromEntries(

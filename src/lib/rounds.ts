@@ -127,3 +127,43 @@ export function nextOpening(site: SiteTimes, rounds: Round[], now: number) {
   const at = Math.min(...times);
   return { at, name: parts.find((p) => p.at === at)?.name ?? null };
 }
+
+/** One step of the year's voting, for the front page: a round, or the main vote. */
+export type VotingStep = {
+  /** Which it is, to say what it's about; `round` for one we have no words for. */
+  kind: "wildcards" | "groups" | "round" | "main";
+  name: string;
+  opensAt: number;
+  closesAt: number | null;
+  /** `next`: the first still to come. */
+  state: "done" | "now" | "next" | "later";
+  /** A round whose awards open on different days: each one's. */
+  parts: Window[];
+};
+
+/**
+ * The year's voting in order: the rounds, then the main vote. Only with
+ * rounds that have dates; otherwise there's one vote and nothing to explain.
+ */
+export function votingSteps(site: SiteTimes, rounds: Round[], now: number): VotingStep[] {
+  if (!rounds.length) return [];
+  const main = num(site.startTime);
+  const list: Omit<VotingStep, "state">[] = [
+    ...rounds.map((r) => ({
+      kind: /wildcard/i.test(r.name) ? ("wildcards" as const) : /group/i.test(r.name) ? ("groups" as const) : ("round" as const),
+      name: r.name,
+      opensAt: r.opensAt,
+      closesAt: r.closesAt,
+      parts: r.windows ?? [],
+    })),
+    ...(main === null ? [] : [{ kind: "main" as const, name: "All the awards", opensAt: main, closesAt: num(site.endTime), parts: [] }]),
+  ].sort((a, b) => a.opensAt - b.opensAt);
+  let found = false;
+  return list.map((s) => {
+    if (s.closesAt !== null && now > s.closesAt) return { ...s, state: "done" };
+    if (now >= s.opensAt && site.viewingMode === "voting") return { ...s, state: "now" };
+    const state = found ? "later" : "next";
+    found = true;
+    return { ...s, state };
+  });
+}

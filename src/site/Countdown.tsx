@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import { useBursts } from "@/lab/Bursts";
 import { Emote } from "@/lab/Emote";
 import { Sketch } from "@/lab/sketch";
-import { nextOpening, openPart, roundNow } from "@/lib/rounds";
+import { type VotingStep, nextOpening, openPart, roundNow, votingSteps } from "@/lib/rounds";
+import { siteDay } from "@/lib/zoned";
 import type { SiteConfig } from "@/site/Site";
 
 type Phase = "unknown" | "before" | "open" | "closed" | "results";
@@ -78,6 +79,11 @@ export function Countdown({
                 config.viewingMode === "voting"
                 ? "open"
                 : "unknown";
+  // The year's voting step by step (StrawWaffle, 2026-12-23: people didn't know
+  // what they were voting for now, and when the rest opens).
+  const steps = config && (phase === "before" || phase === "open") ? votingSteps(config, rounds, now / 1000) : [];
+  const step = phase === "open" ? steps.find((s) => s.state === "now") : undefined;
+  const mainDay = steps.find((s) => s.kind === "main" && s.state !== "now")?.opensAt;
   /** What opens next, or what's open: a round's name, or the main vote. */
   const opening = next?.name ?? null;
 
@@ -121,6 +127,14 @@ export function Countdown({
             <p className="flex items-center justify-center gap-3 text-2xl font-black">
               <Emote name="CHEERSTINY" size={1.1} title="" /> {part ? `${part.name}: voting is open!` : "Voting is open!"}
             </p>
+            {step && step.kind !== "main" && step.kind !== "round" && (
+              <p className="mx-auto max-w-xl font-semibold text-balance">
+                {step.kind === "wildcards"
+                  ? "Pick the chatters who deserve a chance to become DGGer of the Year. This is the first vote of three."
+                  : "Pick the chatters who should go through to the DGGer of the Year final. A new group opens each day."}
+                {mainDay ? ` Voting on the other awards opens ${siteDay(mainDay)}.` : ""}
+              </p>
+            )}
             <a className="cozy-btn primary text-lg" href="/vote" onClick={onVote}>
               Vote now
             </a>
@@ -155,6 +169,8 @@ export function Countdown({
           </p>
         )}
 
+        {steps.length > 0 && <Steps steps={steps} now={now / 1000} />}
+
         <div className="pt-2">
           <a href="/2025" onClick={onArchive} className={`cozy-btn ${phase === "open" || phase === "results" ? "" : "primary"}`}>
             {phase === "open" || phase === "results" ? "Last year's results" : "Meanwhile, check out last year's results →"}
@@ -165,14 +181,90 @@ export function Countdown({
   );
 }
 
+/** "Dec 26", or "Dec 26 – 30" over several days: the days announced, midnight to midnight in Miami. */
+function days(opensAt: number, closesAt: number | null) {
+  const from = siteDay(opensAt, "short");
+  const to = closesAt ? siteDay(closesAt, "short") : from;
+  if (from === to) return from;
+  const [month, day] = to.split(" ");
+  return from.startsWith(`${month} `) ? `${from} – ${day}` : `${from} – ${to}`;
+}
+
+const about: Record<VotingStep["kind"], string> = {
+  wildcards: "Everyone makes a top 10 of chatters. The top 5 overall join the groups.",
+  groups: "The top 2 of each group go through to the final.",
+  round: "",
+  main: "Vote on every other award, and on the DGGer of the Year final.",
+};
+
+/** What's voted on when, with where we are now. */
+function Steps({ steps, now }: { steps: VotingStep[]; now: number }) {
+  const rows = [
+    ...steps.map((s) => ({ key: s.name, name: s.name, when: days(s.opensAt, s.closesAt), text: about[s.kind], state: s.state, parts: s.parts })),
+    { key: "results", name: "Results", when: "After that", text: "Destiny shows the winners on stream.", state: "later" as const, parts: [] },
+  ];
+  return (
+    <section className="mx-auto max-w-xl space-y-3 pt-2 text-left">
+      <h2 className="text-center text-xl font-black">How the voting works</h2>
+      <ol className="space-y-2">
+        {rows.map((r, i) => (
+          <li
+            key={r.key}
+            aria-current={r.state === "now" ? "step" : undefined}
+            className="grid grid-cols-[2rem_1fr] gap-3 rounded-2xl border-2 px-4 py-3"
+            style={{
+              background: r.state === "now" ? "var(--highlight)" : "var(--cream)",
+              borderColor: r.state === "now" ? "var(--primary-shadow)" : "var(--panel-border)",
+            }}
+          >
+            <span className="hand text-3xl leading-none font-bold" aria-hidden>
+              {i + 1}
+            </span>
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                <h3 className="font-extrabold">{r.name}</h3>
+                {r.state === "now" && <span className="cozy-chip coral">Open now</span>}
+                {r.state === "done" && <span className="cozy-chip green">Done</span>}
+                {r.state === "next" && <span className="cozy-chip">Next</span>}
+                <span className="ml-auto font-bold tabular-nums">{r.when}</span>
+              </div>
+              {r.text && (
+                <p className="text-sm font-semibold" style={{ color: "var(--muted)" }}>
+                  {r.text}
+                </p>
+              )}
+              {r.parts.length > 0 && r.state !== "done" && (
+                <ul className="mt-1.5 flex flex-wrap gap-x-4 gap-y-0.5 text-sm font-semibold">
+                  {r.parts.map((p) => {
+                    const open = r.state === "now" && now >= p.opensAt && now <= p.closesAt;
+                    return (
+                      <li key={p.title} style={open ? undefined : { color: "var(--muted)" }} className={open ? "font-extrabold" : ""}>
+                        {p.title.replace(/^DGGer /, "")}: {days(p.opensAt, p.closesAt)}
+                        {open && " (now)"}
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </div>
+          </li>
+        ))}
+      </ol>
+      <p className="text-center text-sm font-semibold" style={{ color: "var(--muted)" }}>
+        Voting days run midnight to midnight, Miami time.
+      </p>
+    </section>
+  );
+}
+
 /** The countdown digits, in handwriting, a box per unit. */
 function Clock({ ms, small = false }: { ms: number; small?: boolean }) {
   return (
-    <div className="flex flex-wrap justify-center gap-3" role="timer" aria-live="off">
+    <div className={`flex flex-wrap justify-center ${small ? "gap-2 sm:gap-3" : "gap-3"}`} role="timer" aria-live="off">
       {split(ms).map(({ n, unit }) => (
         <div
           key={unit}
-          className={`rounded-2xl border-2 ${small ? "w-20 py-2" : "w-24 py-3 sm:w-28"}`}
+          className={`rounded-2xl border-2 ${small ? "w-16 py-2 sm:w-20" : "w-24 py-3 sm:w-28"}`}
           style={{ background: "var(--cream)", borderColor: "var(--panel-border)", boxShadow: "0 4px 0 var(--cream-shadow)" }}
         >
           <div className={`hand font-bold tabular-nums ${small ? "text-3xl" : "text-5xl"}`}>{String(n).padStart(2, "0")}</div>

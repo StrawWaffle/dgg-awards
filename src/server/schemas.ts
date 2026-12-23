@@ -261,7 +261,9 @@ export const votesQuery = z.object({
   filter_ip: z.string().optional(),
   filter_uid: z.string().regex(/^-?\d+$/).optional(),
   filter_name: z.string().trim().min(1).optional(),
-  page: z.string().optional(),
+  filter_award: z.string().min(1).optional(),
+  filter_nominee: z.string().min(1).optional(),
+  page: z.string().regex(/^\d+$/).optional(),
 });
 
 /** A stored clip or thumbnail, as the export writes it: never a path out. */

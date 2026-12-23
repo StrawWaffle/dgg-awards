@@ -7,6 +7,7 @@ import {
   desc,
   eq,
   getTableColumns,
+  inArray,
   isNull,
   lt,
   sql,
@@ -367,44 +368,63 @@ const voteIp = sql<string>`json_extract(${schema.votesTable.sessionSnapshot}, '$
  */
 const ballotCount = sql<number>`count(distinct case when ${schema.votesTable.rank} = 1 then ${schema.votesTable.uid} || ':' || ${schema.votesTable.categoryId} end)`;
 
+export const BALLOTS_PER_PAGE = 50;
+
 /**
- * One page of votes (100 rows), newest first, with the voter's name and the
- * category and nominee titles. A ranked ballot is one row per choice.
+ * One page of ballots, newest first, and how many match in all. A ballot is
+ * one voter's vote in one award, with all its choices, best first (equals
+ * share a rank). `name` matches part of a voter's name, or a whole uid.
  */
-export async function getVotesPage(
-  offset = 0,
-  filter: { ip?: string; uid?: number; name?: string } = {},
+export async function getBallotsPage(
+  page = 0,
+  filter: { ip?: string; uid?: number; name?: string; categoryId?: string; nomineeId?: string } = {},
 ) {
   const v = schema.votesTable;
-  return await db
-    .select({
-      uid: v.uid,
-      name: schema.usersTable.name,
-      at: v.at,
-      categoryId: v.categoryId,
-      categoryTitle: schema.categoriesTable.title,
-      optionId: v.optionId,
-      optionTitle: schema.optionsTable.title,
-      rank: v.rank,
-      ip: voteIp,
-    })
+  const u = schema.usersTable;
+  const where = and(
+    filter.uid !== undefined ? eq(v.uid, filter.uid) : undefined,
+    filter.ip ? eq(voteIp, filter.ip) : undefined,
+    filter.name ? sql`(instr(lower(${u.name}), lower(${filter.name})) > 0 or cast(${v.uid} as text) = ${filter.name})` : undefined,
+    filter.categoryId ? eq(v.categoryId, filter.categoryId) : undefined,
+    // Nominee ids are only unique within an award.
+    filter.nomineeId
+      ? sql`exists (select 1 from votes x where x.uid = ${v.uid} and x.categoryId = ${v.categoryId} and x.optionId = ${filter.nomineeId})`
+      : undefined,
+  );
+  const [count] = await db
+    .select({ total: sql<number>`count(distinct ${v.uid} || ':' || ${v.categoryId})` })
     .from(v)
-    .innerJoin(schema.usersTable, eq(schema.usersTable.uid, v.uid))
+    .innerJoin(u, eq(u.uid, v.uid))
+    .where(where);
+  const found = await db
+    .select({ uid: v.uid, name: u.name, categoryId: v.categoryId, categoryTitle: schema.categoriesTable.title, ip: voteIp })
+    .from(v)
+    .innerJoin(u, eq(u.uid, v.uid))
     .innerJoin(schema.categoriesTable, eq(schema.categoriesTable.id, v.categoryId))
-    .leftJoin(
-      schema.optionsTable,
-      and(eq(schema.optionsTable.id, v.optionId), eq(schema.optionsTable.categoryId, v.categoryId)),
-    )
-    .where(
-      and(
-        filter.uid !== undefined ? eq(v.uid, filter.uid) : undefined,
-        filter.ip ? eq(voteIp, filter.ip) : undefined,
-        filter.name ? sql`lower(${schema.usersTable.name}) = lower(${filter.name})` : undefined,
-      ),
-    )
-    .orderBy(desc(v.at), asc(v.uid), asc(v.categoryId), asc(v.rank))
-    .limit(100)
-    .offset(offset);
+    .where(where)
+    .groupBy(v.uid, v.categoryId)
+    .orderBy(desc(sql`max(${v.at})`), asc(v.uid), asc(v.categoryId))
+    .limit(BALLOTS_PER_PAGE)
+    .offset(page * BALLOTS_PER_PAGE);
+  if (!found.length) return { total: count!.total, ballots: [] };
+  const rows = await db
+    .select({ uid: v.uid, categoryId: v.categoryId, at: v.at, id: v.optionId, title: schema.optionsTable.title, rank: v.rank })
+    .from(v)
+    .leftJoin(schema.optionsTable, and(eq(schema.optionsTable.id, v.optionId), eq(schema.optionsTable.categoryId, v.categoryId)))
+    .where(and(inArray(v.uid, [...new Set(found.map((b) => b.uid))]), inArray(v.categoryId, [...new Set(found.map((b) => b.categoryId))])))
+    .orderBy(asc(v.rank));
+  const choices = new Map<string, typeof rows>();
+  for (const r of rows) {
+    const key = `${r.uid}:${r.categoryId}`;
+    choices.set(key, [...(choices.get(key) ?? []), r]);
+  }
+  return {
+    total: count!.total,
+    ballots: found.map((b) => {
+      const mine = choices.get(`${b.uid}:${b.categoryId}`) ?? [];
+      return { ...b, at: mine[0]!.at, choices: mine.map(({ id, title, rank }) => ({ id, title: title ?? id, rank })) };
+    }),
+  };
 }
 
 /**

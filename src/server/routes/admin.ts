@@ -12,7 +12,7 @@ import {
   getHistory,
   getUser,
   getVoteStats,
-  getVotesPage,
+  getBallotsPage,
   reorderCategories,
   reorderNominees,
   searchUsers,
@@ -646,15 +646,17 @@ export const adminRoutes = new Hono<SessionEnv>()
     return c.body(null, 200);
   })
 
+  /** Ballots, newest first: who voted for whom, whole ballots at a time. */
   .get("/votes", zValidator("query", votesQuery, rejectInvalid), async (c) => {
-    const { filter_ip, filter_uid, filter_name, page } = c.req.valid("query");
-    const offset = page ? parseInt(page) * 100 : 0;
-    const votes = await getVotesPage(offset, {
-      ip: filter_ip,
-      uid: filter_uid === undefined ? undefined : parseInt(filter_uid),
-      name: filter_name,
+    const q = c.req.valid("query");
+    const page = await getBallotsPage(q.page ? parseInt(q.page) : 0, {
+      ip: q.filter_ip,
+      uid: q.filter_uid === undefined ? undefined : parseInt(q.filter_uid),
+      name: q.filter_name,
+      categoryId: q.filter_award,
+      nomineeId: q.filter_nominee,
     });
-    return c.json(votes, 200);
+    return c.json(page, 200);
   })
   .get("/stats", async (c) => c.json(await getVoteStats(), 200))
 

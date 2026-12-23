@@ -315,23 +315,37 @@ describe("admin", () => {
     expect(await (await req("/api/admin/users?q=%25", {}, admin)).json()).toEqual([]);
   });
 
-  test("votes list pages by 100, with names and titles, and filters", async () => {
-    const all = await (await req("/api/admin/votes", {}, admin)).json();
-    expect(all).toHaveLength(100);
-    expect(Object.keys(all[0]).sort()).toEqual(
-      ["at", "categoryId", "categoryTitle", "ip", "name", "optionId", "optionTitle", "rank", "uid"].sort(),
-    );
-    expect(all.every((v: any) => v.name && v.categoryTitle && v.optionTitle)).toBe(true);
+  test("ballots come whole, and filter by voter, award and nominee", async () => {
+    const get = async (q = "") => (await req(`/api/admin/votes${q}`, {}, admin)).json();
+    const stats = await (await req("/api/admin/stats", {}, admin)).json();
+    const all = await get();
+    expect(all.total).toBe(stats.ballots);
+    expect(all.ballots).toHaveLength(50);
+    expect(Object.keys(all.ballots[0]).sort()).toEqual(["at", "categoryId", "categoryTitle", "choices", "ip", "name", "uid"]);
+    expect(all.ballots.every((b: any) => b.name && b.categoryTitle && b.choices.length > 0 && b.choices.every((x: any) => x.title))).toBe(true);
+    // One row per voter and award.
+    expect(new Set(all.ballots.map((b: any) => `${b.uid}:${b.categoryId}`)).size).toBe(50);
     // The seeded voters have a made-up address.
-    const byIp = await (await req("/api/admin/votes?filter_ip=seed", {}, admin)).json();
-    expect(byIp).toHaveLength(100);
-    const byUid = await (await req("/api/admin/votes?filter_uid=-1", {}, admin)).json();
-    expect(byUid.every((v: any) => v.uid === -1)).toBe(true);
-    expect(byUid.length).toBeGreaterThan(0);
-    const name = byUid[0].name;
-    const byName = await (await req(`/api/admin/votes?filter_name=${name.toUpperCase()}`, {}, admin)).json();
-    expect(byName).toEqual(byUid);
+    expect((await get("?filter_ip=seed")).total).toBeGreaterThan(50);
+    const mine = await get("?filter_uid=-1");
+    expect(mine.total).toBeGreaterThan(0);
+    expect(mine.ballots.every((b: any) => b.uid === -1)).toBe(true);
+    // Part of a name is enough, in any case; a whole uid works too.
+    const name: string = mine.ballots[0].name;
+    const part = await get(`?filter_name=${encodeURIComponent(name.slice(1).toUpperCase())}`);
+    expect(part.ballots.length).toBeGreaterThan(0);
+    expect(part.ballots.every((b: any) => b.name.toLowerCase().includes(name.slice(1).toLowerCase()))).toBe(true);
+    expect((await get("?filter_name=-1")).ballots.some((b: any) => b.uid === -1)).toBe(true);
+    expect(await get("?filter_name=%25%25%25")).toEqual({ total: 0, ballots: [] });
+    // An award, and one of its nominees.
+    const { categoryId, choices } = all.ballots[0];
+    const award = await get(`?filter_award=${categoryId}`);
+    expect(award.total).toBe(stats.categories.find((c: any) => c.id === categoryId).ballots);
+    const nominee = await get(`?filter_award=${categoryId}&filter_nominee=${choices[0].id}`);
+    expect(nominee.total).toBeLessThanOrEqual(award.total);
+    expect(nominee.ballots.every((b: any) => b.choices.some((x: any) => x.id === choices[0].id))).toBe(true);
     expect((await req("/api/admin/votes?filter_uid=abc", {}, admin)).status).toBe(400);
+    expect((await req("/api/admin/votes?page=-1", {}, admin)).status).toBe(400);
   });
 
   test("vote stats add up", async () => {
@@ -346,12 +360,13 @@ describe("admin", () => {
     expect((await req("/api/admin/stats", {}, user)).status).toBe(401);
   });
 
-  test("votes page by page number", async () => {
+  test("ballots page by page number", async () => {
     const first = await (await req("/api/admin/votes", {}, admin)).json();
     const page0 = await (await req("/api/admin/votes?page=0", {}, admin)).json();
     const page1 = await (await req("/api/admin/votes?page=1", {}, admin)).json();
     expect(page0).toEqual(first);
-    expect(page1).toHaveLength(100);
+    expect(page1.ballots).toHaveLength(50);
+    expect(page1.total).toBe(first.total);
     expect(page1).not.toEqual(first);
   });
 

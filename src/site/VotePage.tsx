@@ -11,6 +11,7 @@ import { isChatterAward, thanksFor } from "@/lib/dgger";
 import { type Round, inARound, nextOpening, votableNow, windowOf } from "@/lib/rounds";
 import { type Stage, canPreview, votingStages } from "@/lib/previews";
 import type { Places } from "@/lib/voting";
+import { siteDay } from "@/lib/zoned";
 import type { Me, SiteConfig } from "@/site/Site";
 import { PointsTutorial, RankedTutorial } from "@/site/VoteTutorial";
 
@@ -187,7 +188,7 @@ export function VotePage({
         <div className="cozy-panel mb-4 flex flex-wrap items-center gap-3 px-5 py-3" style={{ background: "var(--highlight)" }}>
           <span className="cozy-chip coral">{bannerRound}</span>
           <span className="font-semibold">
-            This round has its own vote{roundEnd && !preview ? `, open until ${when(roundEnd)}` : ""}. The other awards open later.
+            This round has its own vote{roundEnd && !preview ? `, open until ${when(roundEnd)}` : ""}. {!preview && start && start > now ? `The other awards open ${siteDay(start / 1000)}.` : "The other awards open later."}
           </span>
         </div>
       )}

@@ -66,17 +66,18 @@ export async function fetchAdminNom() {
   return parseResponse(client.api.admin.nominees.$get());
 }
 
-export type VoteFilter = { uid?: number; ip?: string; name?: string };
+export type VoteFilter = { ip?: string; name?: string; awardId?: string; nomineeId?: string };
 
-/** One page of votes, 100 per page, page numbers from 0. */
-export async function fetchAllVotes(page: number, filter: VoteFilter = {}) {
+/** One page of ballots (BALLOTS_PER_PAGE in driver.ts), page numbers from 0, with how many match in all. */
+export async function fetchBallots(page: number, filter: VoteFilter = {}) {
   return parseResponse(
     client.api.admin.votes.$get({
       query: {
         page: page.toString(),
-        filter_uid: filter.uid?.toString(),
         filter_ip: filter.ip || undefined,
         filter_name: filter.name || undefined,
+        filter_award: filter.awardId || undefined,
+        filter_nominee: filter.nomineeId || undefined,
       },
     }),
   );
