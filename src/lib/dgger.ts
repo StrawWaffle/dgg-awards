@@ -22,6 +22,26 @@ export const nextRoundOf = (id: string): string[] =>
   id === DGGER.wildcards ? DGGER.groups : DGGER.groups.includes(id) ? [DGGER.final] : [];
 
 /**
+ * What a voter reads once everything on the page is voted on. The wildcards'
+ * and groups' winners go on to the next vote; only the main vote's are
+ * revealed on stream. The groups' date is in the visitor's own time zone.
+ */
+export function thanksFor(awards: { id: string; closesAt?: number | null }[], rounds: { opensAt: number }[], locale?: string): string {
+  const wildcards = awards.find((a) => a.id === DGGER.wildcards);
+  if (wildcards) {
+    const opens = rounds.map((r) => r.opensAt).filter((at) => at >= (wildcards.closesAt ?? Infinity));
+    const from = opens.length
+      ? `, which open for voting on ${new Date(Math.min(...opens) * 1000).toLocaleDateString(locale, { month: "long", day: "numeric" })}`
+      : "";
+    return `Your top 10 is in. The top ${DGGER.wildcardsThrough} wildcards join the groups${from}.`;
+  }
+  if (awards.length > 0 && awards.every((a) => DGGER.groups.includes(a.id))) {
+    return `Your vote is in. The top ${DGGER.groupThrough} of each group go through to the DGGer of the Year final.`;
+  }
+  return "Every award is in. The winners are revealed on stream.";
+}
+
+/**
  * Who advanced from `award`, and to which award: its nominees found in the
  * next round. Advancing copies a nominee with the same id (src/server/advance.ts).
  */

@@ -7,8 +7,8 @@ import { Emote } from "@/lab/Emote";
 import { RetryImg } from "@/lab/RetryImg";
 import { cssVar } from "@/lab/sketch";
 import { type Chatter, Final, MatchCard, TopTen } from "@/lab/RankChatters";
-import { isChatterAward } from "@/lib/dgger";
-import { inARound, nextOpening, votableNow, windowOf } from "@/lib/rounds";
+import { isChatterAward, thanksFor } from "@/lib/dgger";
+import { type Round, inARound, nextOpening, votableNow, windowOf } from "@/lib/rounds";
 import { type Stage, canPreview, votingStages } from "@/lib/previews";
 import type { Places } from "@/lib/voting";
 import type { Me, SiteConfig } from "@/site/Site";
@@ -59,6 +59,20 @@ const toAwards = (data: any[]): Award[] =>
 const seconds = (s?: string) => (s && Number(s) > 0 ? Number(s) * 1000 : null);
 const when = (ms: number) =>
   new Date(ms).toLocaleString(undefined, { weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit", timeZoneName: "short" });
+
+/**
+ * Send a vote; throws the reason it wasn't taken. While the server restarts
+ * for a deploy (about a second) the connection drops or Cloudflare answers
+ * with a page of HTML: say it in words, not that.
+ */
+async function postVote(body: object, signedIn: boolean, failed: string) {
+  const res = await fetch("/api/vote", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }).catch(() => null);
+  if (res?.ok) return;
+  if (!res || res.status >= 500) throw new Error(failed);
+  // The server answers 401 both when signed out and when voting is closed.
+  if (res.status === 401) throw new Error(signedIn ? "Voting isn't open right now, or your sign-in has expired: reload the page." : "Sign in to vote.");
+  throw new Error((await res.text()) || failed);
+}
 
 /**
  * The voting page: one award at a time, with the ballot on the side. Pick one
@@ -177,7 +191,7 @@ export function VotePage({
           </span>
         </div>
       )}
-      <Ballot awards={shown} me={me} preview={preview} voted={voted} setVoted={setVoted} end={end} onRanking={setRanking} />
+      <Ballot awards={shown} me={me} preview={preview} voted={voted} setVoted={setVoted} end={end} rounds={rounds} onRanking={setRanking} />
     </>
   );
 }
@@ -189,6 +203,7 @@ function Ballot({
   voted,
   setVoted,
   end,
+  rounds,
   onRanking,
 }: {
   awards: Award[];
@@ -197,6 +212,7 @@ function Ballot({
   voted: Record<string, string[]>;
   setVoted: React.Dispatch<React.SetStateAction<Record<string, string[]>>>;
   end: number | null;
+  rounds: Round[];
   /** A top 10 is being made: the page around it makes way. */
   onRanking: (on: boolean) => void;
 }) {
@@ -305,22 +321,11 @@ function Ballot({
    */
   const save = async (a: Award, ids: string[]) => {
     if (!preview) {
-      const res = await fetch("/api/vote", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify(a.ranked ? { category_id: a.id, ranking: ids } : { category_id: a.id, nominee_id: ids[0] }),
-      });
-      if (!res.ok) {
-        const text = await res.text();
-        throw new Error(
-          // The server answers 401 both when signed out and when voting is closed.
-          res.status === 401
-            ? me
-              ? "Voting isn't open right now, or your sign-in has expired: reload the page."
-              : "Sign in to vote."
-            : text || "Couldn't save your vote. Try again.",
-        );
-      }
+      await postVote(
+        a.ranked ? { category_id: a.id, ranking: ids } : { category_id: a.id, nominee_id: ids[0] },
+        !!me,
+        "Couldn't save your vote. Your picks are kept, try again in a moment.",
+      );
     }
     setVoted((v) => ({ ...v, [a.id]: ids }));
   };
@@ -383,28 +388,15 @@ function Ballot({
     setError(null);
     try {
       if (!preview) {
-        const res = await fetch("/api/vote", {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify(
-            top
-              ? { category_id: award.id, places: top }
-              : award.ranked
-                ? { category_id: award.id, ranking: chosen }
-                : { category_id: award.id, nominee_id: chosen[0] },
-          ),
-        });
-        if (!res.ok) {
-          const text = await res.text();
-          throw new Error(
-            // The server answers 401 both when signed out and when voting is closed.
-            res.status === 401
-              ? me
-                ? "Voting isn't open right now, or your sign-in has expired: reload the page."
-                : "Sign in to vote."
-              : text || "Couldn't cast your vote. Try again.",
-          );
-        }
+        await postVote(
+          top
+            ? { category_id: award.id, places: top }
+            : award.ranked
+              ? { category_id: award.id, ranking: chosen }
+              : { category_id: award.id, nominee_id: chosen[0] },
+          !!me,
+          "Couldn't cast your vote. Your answers are kept, try again in a moment.",
+        );
       }
       setVoted((v) => ({ ...v, [award.id]: top ? top.flat() : chosen }));
       if (top) {
@@ -640,7 +632,7 @@ function Ballot({
                   </h2>
                   <p className="font-semibold" style={{ color: "var(--muted)" }}>
                     {votedCount === awards.length
-                      ? "Every award is in. The winners are revealed on stream."
+                      ? thanksFor(awards, rounds)
                       : "Here's your ballot. Anything skipped is still open until voting closes: click it to fill it in."}
                   </p>
                 </div>
