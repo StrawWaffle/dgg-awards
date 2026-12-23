@@ -110,7 +110,7 @@ function Entry({ entry, showLabel }: { entry: HistoryEntry; showLabel: boolean }
             {undo.error.message}
             {refused && refused.fields.length > 0 && ` (${refused.fields.map(fieldName).join(", ")})`}
           </ErrorText>
-          {refused && refused.fields.length > 0 && (
+          {refused?.canForce && (
             <Button variant="danger" disabled={undo.isPending} onClick={() => undo.mutate(true)}>
               Undo anyway
             </Button>

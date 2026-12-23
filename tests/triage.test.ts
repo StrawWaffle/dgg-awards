@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { current } from "@/lab/rank";
-import { type TriageState, type Verdict, apply, card, phase, result, start } from "@/lab/triage";
+import { type Step, type TriageState, type Verdict, apply, card, carryOver, phase, result, start } from "@/lab/triage";
 
 const names = (n: number) => [...Array(n).keys()].map((i) => `n${i}`);
 const value = (id: string) => Number(id.slice(1));
@@ -67,5 +67,38 @@ describe("swipe, then compare the finalists", () => {
     s = apply(s, { swipe: "maybe" });
     expect(card(s)).toEqual({ id: "n2", n: 3, of: 5, yes: 1, maybe: 1 });
     expect(() => apply(s, "left")).toThrow();
+  });
+});
+
+describe("the list changes while someone is ranking", () => {
+  const ids = names(30);
+  const at = (order: string[], steps: Step[]) => steps.reduce(apply, start(order));
+  const swipes = (n: number): Step[] => ids.slice(0, n).map((id) => ({ swipe: value(id) >= 18 ? "yes" : "no" }));
+  const all: Step[] = [...swipes(30), "left", "right", "left"];
+
+  test("someone new is swiped last; the answers before stay", () => {
+    const c = carryOver(ids, swipes(12), [...ids, "new"]);
+    expect(c.order).toEqual([...ids, "new"]);
+    expect(card(at(c.order, c.steps))).toMatchObject({ id: "n12", n: 13, of: 31 });
+  });
+  test("someone new while comparing: one more swipe, then the comparisons again", () => {
+    const c = carryOver(ids, all, [...ids, "new"]);
+    expect(card(at(c.order, c.steps))).toMatchObject({ id: "new", n: 31, of: 31, yes: 12 });
+  });
+  test("someone taken out who wasn't a finalist changes nothing else", () => {
+    const c = carryOver(ids, all, ids.filter((id) => id !== "n3"));
+    expect(c.steps).toHaveLength(all.length - 1);
+    expect(at(c.order, c.steps).bracket!.asked).toBe(3);
+  });
+  test("a finalist taken out: the swipes stay, the comparisons start again", () => {
+    const s = (({ order, steps }) => at(order, steps))(carryOver(ids, all, ids.filter((id) => id !== "n20")));
+    expect(phase(s)).toBe("compare");
+    expect(s.finalists).toHaveLength(11);
+    expect(s.bracket!.asked).toBe(0);
+  });
+  test("in the second pass, its answers stay too", () => {
+    const many = names(30).map((): Step => ({ swipe: "yes" }));
+    const c = carryOver(ids, [...many, { swipe: "yes" }, { swipe: "no" }], ids.filter((id) => id !== "n9"));
+    expect(card(at(c.order, c.steps))).toMatchObject({ id: "n2", n: 3, of: 29, kept: 1 });
   });
 });

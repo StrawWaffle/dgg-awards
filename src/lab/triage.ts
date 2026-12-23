@@ -104,3 +104,28 @@ export function comparisonsFor(n: number, top: number) {
   const k = Math.min(top, n);
   return Math.round(n - 1 + (k - 1) * Math.max(1, Math.log2(n) - 1));
 }
+
+/**
+ * A saved run on a list that has changed since: every answer that still
+ * holds. Those gone drop out; new ones (`ids` not in `order`) are swiped
+ * last. The comparisons stay only if the finalists are the same ones.
+ */
+export function carryOver(order: string[], steps: Step[], ids: string[], top = 10): { order: string[]; steps: Step[] } {
+  const was = steps.reduce(apply, start(order, top));
+  const first = new Map(was.first.map((v, i) => [order[i]!, v]));
+  const second = new Map(was.second.map((v, i) => [was.again![i]!, v]));
+  const there = new Set(ids);
+  const next = [...order.filter((id) => there.has(id)), ...ids.filter((id) => !order.includes(id))];
+  const kept: Step[] = [];
+  let s = start(next, top);
+  while (next.length && !s.finalists) {
+    const { id } = card(s)!;
+    const yes = second.get(id);
+    const swipe = s.again ? (yes === undefined ? undefined : yes ? "yes" : "no") : first.get(id);
+    if (!swipe) return { order: next, steps: kept };
+    kept.push({ swipe });
+    s = apply(s, { swipe });
+  }
+  if (was.finalists && s.finalists && was.finalists.join("\n") === s.finalists.join("\n")) kept.push(...steps.slice(was.swipes));
+  return { order: next, steps: kept };
+}

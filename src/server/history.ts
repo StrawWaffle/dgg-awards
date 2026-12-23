@@ -1,6 +1,7 @@
 // Edit history: every change made from the admin page is recorded with who
 // made it and what it was before and after, and most can be undone. An undo
 // is itself an ordinary entry (with revertOf set), so it can be undone too.
+import { OPEN, isOpen } from "@/server/open-awards";
 import {
   type CategoryRow,
   type NomineeRow,
@@ -185,7 +186,9 @@ export const nomineeOrder = async (categoryId: string) => (await getCategoryNomi
 export class UndoConflict extends Error {
   constructor(
     message: string,
-    readonly fields: string[] = [],
+    public fields: string[] = [],
+    /** It can still be done, with `force`. */
+    public canForce = fields.length > 0,
   ) {
     super(message);
   }
@@ -218,6 +221,18 @@ export async function undo(id: number, actor: Actor, force = false): Promise<num
     }
   };
 
+  // Not into or out of an award being voted on, unless asked to. (A nominee's
+  // name: below, after whether it was changed again.)
+  if (!force) {
+    const touched =
+      entry.kind === "nominee" && entry.action !== "update"
+        ? [entry.categoryId!]
+        : entry.kind === "import" && entry.action === "create"
+          ? ((after.added ?? []) as { categoryId: string }[]).map((a) => a.categoryId)
+          : [];
+    for (const id of new Set(touched)) if (await isOpen(id)) throw new UndoConflict(OPEN.undo, [], true);
+  }
+
   switch (entry.kind) {
     case "nominee": {
       const categoryId = entry.categoryId!;
@@ -226,6 +241,7 @@ export async function undo(id: number, actor: Actor, force = false): Promise<num
       if (entry.action === "update") {
         if (!current) throw new UndoConflict("That nominee has been deleted since.");
         check(plain(current));
+        if (!force && "title" in after && (await isOpen(categoryId))) throw new UndoConflict(OPEN.undo, [], true);
         await setNomineeFields(categoryId, nomineeId, before as Partial<NomineeRow>);
         return record(actor, { ...base, action: "update", before: pick(plain(current), Object.keys(before)), after: before });
       }

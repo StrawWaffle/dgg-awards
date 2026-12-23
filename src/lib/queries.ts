@@ -91,7 +91,7 @@ export async function deleteCategory(id: string) {
 }
 
 export async function deleteNominee(categoryId: string, id: string) {
-  await ok(await client.api.admin.nominee.$delete({ query: { categoryId, id } }), "Couldn't delete the nominee");
+  await okOrAsk((force) => client.api.admin.nominee.$delete({ query: { categoryId, id, ...(force ? { force: "1" } : {}) } }), "Couldn't delete the nominee");
 }
 
 /** Add categories from an export file. Returns how many. */
@@ -123,6 +123,20 @@ async function ok(
   throw new Error(text || `${fallback} (${res.status})`);
 }
 
+/**
+ * A change to an award people are voting on: the server answers 423 with why
+ * not, and it goes ahead only if the admin says so.
+ */
+async function okOrAsk(send: (force: boolean) => Promise<{ ok: boolean; status: number; text(): Promise<string> }>, fallback: string) {
+  let res = await send(false);
+  if (res.status === 423) {
+    if (!confirm(`${await res.text()}\n\nDo it anyway?`)) throw new Error("Nothing was changed: voting on this award is open.");
+    res = await send(true);
+  }
+  await ok(res, fallback);
+  return res;
+}
+
 export type CategoryCreate = Parameters<typeof client.api.admin.categories.$post>[0]["json"];
 
 /** Returns the new category's id. */
@@ -136,8 +150,8 @@ export type NomineeCreate = Parameters<typeof client.api.admin.nominees.$post>[0
 
 /** Returns the new nominee's id. */
 export async function createNominee(data: NomineeCreate) {
-  const res = await client.api.admin.nominees.$post({ json: data });
-  await ok(res, "Couldn't add the nominee");
+  let res!: Response;
+  await okOrAsk(async (force) => (res = (await client.api.admin.nominees.$post({ json: { ...data, force } })) as unknown as Response), "Couldn't add the nominee");
   return (await res.json()) as { id: string; categoryId: string };
 }
 
@@ -177,7 +191,9 @@ export async function fetchHistory(page = 0, filter: HistoryFilter = {}) {
 export class UndoRefused extends Error {
   constructor(
     message: string,
-    readonly fields: string[],
+    public fields: string[],
+    /** Offer "Undo anyway". */
+    public canForce: boolean,
   ) {
     super(message);
   }
@@ -186,8 +202,8 @@ export class UndoRefused extends Error {
 export async function undoHistory(id: number, force = false) {
   const res = await client.api.admin.history[":id"].undo.$post({ param: { id: String(id) }, json: { force } });
   if (res.status === 409) {
-    const body = (await res.json()) as { message: string; fields: string[] };
-    throw new UndoRefused(body.message, body.fields);
+    const body = (await res.json()) as { message: string; fields: string[]; canForce: boolean };
+    throw new UndoRefused(body.message, body.fields, body.canForce);
   }
   await ok(res, "Couldn't undo that");
 }
@@ -197,7 +213,7 @@ export async function fetchChecks() {
 }
 
 export async function saveNominee(data: NomineePatch) {
-  await ok(await client.api.admin.nominee.$patch({ json: data }), "Couldn't save the nominee");
+  await okOrAsk((force) => client.api.admin.nominee.$patch({ json: { ...data, force } }), "Couldn't save the nominee");
 }
 
 export type CategoryPatch = Parameters<typeof client.api.admin.category.$patch>[0]["json"];

@@ -4,7 +4,7 @@ import { Emote } from "@/lab/Emote";
 import { sfx } from "@/lab/sfx";
 import { reducedMotion } from "@/lab/sketch";
 import { type Choice, type Ranking, type RankState, choicesLeft, crossing, current, inPlay, points } from "@/lab/rank";
-import { type Step, type TriageState, type Verdict, apply, card, phase, result, start } from "@/lab/triage";
+import { type Step, type TriageState, type Verdict, apply, card, carryOver, phase, result, start } from "@/lab/triage";
 
 /**
  * A chatter to rank: the nominee, its name without the list number, and
@@ -194,17 +194,25 @@ export function TopTen({
   const key = storageKey;
   const top = TOP;
   const [saved, setSaved] = useState<Saved | null>(() => load(key));
+  /** How many were added since the saved run, to say why there's more to swipe. */
+  const [changed, setChanged] = useState(0);
   const byId = useMemo(() => new Map(chatters.map((c) => [c.id, c])), [chatters]);
   usePreload(saved?.order, byId);
   // Every chatter's emote, drawn out of sight, so the browser fetches the
   // emote sheets (destiny.gg's emotes.css) before a card needs them.
   const emotes = useMemo(() => [...new Set(chatters.map((c) => c.emote).filter((e): e is string => !!e))], [chatters]);
 
-  // A saved run whose chatters changed since is started again.
+  // A saved run whose chatters changed since goes on with every answer that still holds.
   useEffect(() => {
     const ids = chatters.map((c) => c.id);
     if (!saved || saved.order.length !== ids.length || !saved.order.every((id) => byId.has(id))) {
-      const fresh = { order: shuffled(ids), steps: [] };
+      let fresh: Saved = { order: shuffled(ids), steps: [] };
+      if (saved?.steps.length) {
+        try {
+          fresh = carryOver(saved.order, saved.steps, ids, top);
+          setChanged(ids.filter((id) => !saved.order.includes(id)).length);
+        } catch {}
+      }
       setSaved(fresh);
       save(key, fresh);
     }
@@ -325,6 +333,11 @@ export function TopTen({
             </button>
           </span>
         </header>
+        {changed > 0 && at === "swipe" && (
+          <p className="text-center text-sm font-semibold">
+            {changed === 1 ? "Someone was" : `${changed} people were`} added since you started. Your answers are kept.
+          </p>
+        )}
         {swiping && (
           <Swipe
             key={`${at}-${swiping.n}`}

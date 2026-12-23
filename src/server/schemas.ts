@@ -66,6 +66,8 @@ export const categoryForm = z.object({
 
 // Nominee details added after 2025. The schemas check shape only; whether the
 // data is good (right year, specific link…) is src/lib/nominee-checks.ts.
+/** Do it though voting on the award is open (src/server/open-awards.ts). */
+const force = z.boolean().optional();
 const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "YYYY-MM-DD");
 const seconds = z.number().int().min(0);
 const nomineeDetails = {
@@ -82,6 +84,7 @@ const nomineeDetails = {
 };
 
 export const nomineeForm = z.object({
+  force: z.string().optional(),
   nominee_id: required,
   category_id: required,
   nominee_title: required,
@@ -120,6 +123,7 @@ export const nomineeCreate = z.object({
   id: z.string().regex(/^[a-z0-9_-]{1,40}$/).optional(),
   title: z.string().trim().min(1).max(200),
   url: z.string().trim().url().nullable().optional(),
+  force,
 });
 
 /** A link for the community recap (src/lib/recap.ts). */
@@ -175,8 +179,10 @@ export const nomineePatch = z.object({
   videoId: z.string().nullable().optional(),
   renderType: renderType.nullable().optional(),
   /** A destiny.gg emote name, shown while there's no picture. */
-  emote: z.string().regex(/^[A-Za-z0-9_]{1,40}$/, "An emote name, as typed in chat.").nullable().optional(),
+  // Some have dashes (buddy-nutcheck), and one is a whole sentence of them.
+  emote: z.string().regex(/^[A-Za-z0-9_-]{1,120}$/, "An emote name, as typed in chat.").nullable().optional(),
   ...nomineeDetails,
+  force,
 });
 
 /** Make a user admin (a bare uid, as before) or set it either way. */
@@ -207,6 +213,7 @@ export const categoryOrder = z.object({ ids: z.array(required).min(1) });
 export const nomineeOrder = z.object({ categoryId: required, ids: z.array(required).min(1) });
 
 export const nomineeQuery = z.object({ categoryId: required, id: required });
+export const nomineeDelete = nomineeQuery.extend({ force: z.string().optional() });
 
 /** Which nominee (in a JSON body). */
 export const nomineeRef = z.object({ categoryId: required, id: required });

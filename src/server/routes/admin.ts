@@ -64,6 +64,7 @@ import {
 import { DGG_NAME, cachedDggProfile } from "@/server/dgg-profile";
 import { categoriesWithMediaUrls } from "@/server/present";
 import { wrappedUrl } from "@/server/wrapped";
+import { OPEN, isOpen } from "@/server/open-awards";
 import { addToRecap } from "@/server/recap";
 import { chatReviewKey, getChatReview, saveChatReview } from "@/server/chat-review";
 import { clipBuild, clipFinderKey, getClipFinder, saveClipFinder, startClipBuild } from "@/server/clip-finder";
@@ -97,6 +98,7 @@ import {
   importForm,
   nomineeForm,
   nomineePatch,
+  nomineeDelete,
   nomineeQuery,
   nomineeRef,
   settingsPatch,
@@ -360,6 +362,7 @@ export const adminRoutes = new Hono<SessionEnv>()
 
   .post("/nominee", zValidator("form", nomineeForm, rejectInvalid), async (c) => {
     const form = c.req.valid("form");
+    if (!form.force && (await isOpen(form.category_id))) return c.text(OPEN.add, 423);
     await insertNominee({
       id: form.nominee_id,
       categoryId: form.category_id,
@@ -378,17 +381,19 @@ export const adminRoutes = new Hono<SessionEnv>()
     return backToAdmin();
   })
   .patch("/nominee", zValidator("json", nomineePatch, rejectInvalid), async (c) => {
-    const patch = c.req.valid("json");
+    const { force, ...patch } = c.req.valid("json");
     const before = await getNominee(patch.categoryId, patch.id);
+    if (!force && before && patch.title !== undefined && patch.title !== before.title && (await isOpen(patch.categoryId))) return c.text(OPEN.rename, 423);
     await updateNominee(patch);
     await recordNomineeUpdate(await actor(c), before);
     return c.body(null, 200);
   })
-  .delete("/nominee", zValidator("query", nomineeQuery, rejectInvalid), async (c) => {
-    const { categoryId, id } = c.req.valid("query");
+  .delete("/nominee", zValidator("query", nomineeDelete, rejectInvalid), async (c) => {
+    const { categoryId, id, force } = c.req.valid("query");
     if (await nomineeHasVotes(categoryId, id)) {
       return c.text("This nominee has votes, so it can't be deleted. Hide its category instead if it must go.", 409);
     }
+    if (!force && (await isOpen(categoryId))) return c.text(OPEN.remove, 423);
     const nominee = await getNominee(categoryId, id);
     await deleteNominee(categoryId, id);
     // Its clip and thumbnail files stay, so undoing the delete brings them back.
@@ -425,6 +430,7 @@ export const adminRoutes = new Hono<SessionEnv>()
     const body = c.req.valid("json");
     const category = (await getNominees({ includeHidden: true })).find((cat) => cat.id === body.categoryId);
     if (!category) return c.body(null, 404);
+    if (!body.force && (await isOpen(category.id))) return c.text(OPEN.add, 423);
     const taken = new Set(category.options.map((o) => o.id));
     const id = body.id ?? uniqueId(slugify(body.title), taken);
     if (taken.has(id)) return c.text(`This category already has a nominee with the id "${id}".`, 409);
@@ -839,7 +845,7 @@ export const adminRoutes = new Hono<SessionEnv>()
       const entry = await undo(id, await actor(c), c.req.valid("json").force);
       return c.json({ id: entry }, 200);
     } catch (error) {
-      if (error instanceof UndoConflict) return c.json({ message: error.message, fields: error.fields }, 409);
+      if (error instanceof UndoConflict) return c.json({ message: error.message, fields: error.fields, canForce: error.canForce }, 409);
       throw error;
     }
   })

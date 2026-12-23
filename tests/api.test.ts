@@ -23,7 +23,22 @@ function store(jar: Jar, res: Response) {
   }
 }
 
+/**
+ * A request. These tests run while voting is open, so a change to who's in an
+ * award is refused until confirmed (423, or an undo's 409): this says "do it
+ * anyway", as the admin page does. `once` doesn't.
+ */
 async function req(path: string, init: RequestInit = {}, jar?: Jar) {
+  const res = await once(path, init, jar);
+  const undo = res.status === 409 && path.endsWith("/undo") && (await res.clone().text()).includes("Voting on this award is open");
+  if (res.status !== 423 && !undo) return res;
+  if (init.body instanceof FormData) init.body.set("force", "1");
+  else if (typeof init.body === "string") init = { ...init, body: JSON.stringify({ ...JSON.parse(init.body), force: true }) };
+  else path += "&force=1";
+  return once(path, init, jar);
+}
+
+async function once(path: string, init: RequestInit = {}, jar?: Jar) {
   const headers = new Headers(init.headers);
   if (jar?.size) {
     headers.set(
@@ -1473,6 +1488,43 @@ describe("admin", () => {
       admin,
     );
     expect(res.status).toBe(401);
+  });
+
+  test("an award being voted on keeps its nominees, unless an admin insists", async () => {
+    const json = (method: string, body: unknown) => ({ method, headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+    const add = { categoryId: "ally", id: "latecomer", title: "Latecomer" };
+    const there = async () => (await (await once("/api/admin/nominees", {}, admin)).json()).find((c: any) => c.id === "ally").options.find((o: any) => o.id === "latecomer");
+    const undo = async (action: string, force: boolean) => {
+      const entries = await (await once("/api/admin/history?nomineeId=latecomer", {}, admin)).json();
+      return once(`/api/admin/history/${entries.find((e: any) => e.action === action).id}/undo`, json("POST", { force }), admin);
+    };
+
+    await setMode(admin, "voting");
+    const refused = await once("/api/admin/nominees", json("POST", add), admin);
+    expect(refused.status).toBe(423);
+    expect(await refused.text()).toContain("Voting on this award is open");
+    expect(await there()).toBeUndefined();
+    expect((await once("/api/admin/nominees", json("POST", { ...add, force: true }), admin)).status).toBe(201);
+
+    // A new name asks; an emote or the same name doesn't.
+    const patch = (fields: object) => once("/api/admin/nominee", json("PATCH", { categoryId: "ally", id: "latecomer", ...fields }), admin);
+    expect((await patch({ title: "Someone else" })).status).toBe(423);
+    expect((await patch({ title: "Latecomer", emote: "buddy-nutcheck" })).status).toBe(200);
+    expect(await there()).toMatchObject({ title: "Latecomer", emote: "buddy-nutcheck" });
+    expect((await patch({ title: "Late", force: true })).status).toBe(200);
+
+    expect((await once("/api/admin/nominee?categoryId=ally&id=latecomer", { method: "DELETE" }, admin)).status).toBe(423);
+    expect((await undo("create", false)).status).toBe(409);
+    expect(await there()).toBeDefined();
+    expect((await once("/api/admin/nominee?categoryId=ally&id=latecomer&force=1", { method: "DELETE" }, admin)).status).toBe(200);
+    expect((await undo("delete", false)).status).toBe(409);
+    expect(await there()).toBeUndefined();
+
+    // Not open: nothing to ask.
+    await setMode(admin, "locked");
+    expect((await once("/api/admin/nominees", json("POST", add), admin)).status).toBe(201);
+    expect((await once("/api/admin/nominee?categoryId=ally&id=latecomer", { method: "DELETE" }, admin)).status).toBe(200);
+    await setMode(admin, "voting");
   });
 
   test("results in reviewing mode add up and are sorted", async () => {
