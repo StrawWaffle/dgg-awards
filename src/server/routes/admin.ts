@@ -63,6 +63,7 @@ import {
 } from "@/server/clips";
 import { DGG_NAME, cachedDggProfile } from "@/server/dgg-profile";
 import { categoriesWithMediaUrls } from "@/server/present";
+import { wrappedUrl } from "@/server/wrapped";
 import { addToRecap } from "@/server/recap";
 import { chatReviewKey, getChatReview, saveChatReview } from "@/server/chat-review";
 import { clipBuild, clipFinderKey, getClipFinder, saveClipFinder, startClipBuild } from "@/server/clip-finder";
@@ -151,7 +152,7 @@ export const adminRoutes = new Hono<SessionEnv>()
     }
     try {
       const profile = await cachedDggProfile(name);
-      return profile ? c.json(profile, 200) : c.body(null, 404);
+      return profile ? c.json({ ...profile, wrappedUrl: wrappedUrl(name) }, 200) : c.body(null, 404);
     } catch (error) {
       console.error(error);
       return c.body(null, 502);

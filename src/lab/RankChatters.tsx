@@ -21,6 +21,8 @@ type Profile = {
   memberSince: string | null;
   bio: string | null;
   signatureSvg: string | null;
+  /** Their DGG Wrapped, if they've published it. */
+  wrappedUrl?: string | null;
 };
 /** What's saved: the order dealt, and every answer, replayed to get back to where you were. */
 type Saved = { order: string[]; steps: Step[] };
@@ -883,6 +885,18 @@ function Nothing({ text, emote, size = 0.8 }: { text: string; emote: string; siz
   );
 }
 
+/** To the chatter's DGG Wrapped (linkers.ooo), for those who published theirs. */
+function WrappedLink({ url }: { url: string | null | undefined }) {
+  if (!url) return null;
+  return (
+    <a href={url} target="_blank" rel="noopener noreferrer" className="font-bold whitespace-nowrap underline" onClick={(e) => e.stopPropagation()}>
+      Wrapped ↗
+    </a>
+  );
+}
+/** A flair or team colour as text: darker on cream, lighter on navy, so it reads. */
+const ink = (color: string) => `color-mix(in oklab, ${color}, var(--text) 50%)`;
+
 /** What a profile says, in the words and colours the cards use. */
 function useFacts(chatter: Chatter) {
   const p = useProfile(chatter.profile);
@@ -941,16 +955,15 @@ function HeroCard({ chatter }: { chatter: Chatter }) {
               </div>
             )}
             {p?.url && (
-              <a
-                href={p.url}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="mt-0.5 inline-flex items-center gap-1.5 text-xs font-bold underline @2xl:text-sm"
-                onClick={(e) => e.stopPropagation()}
-              >
-                {p.photoUrl && <img src={p.photoUrl} alt="" title="Profile photo" className="h-5 w-5 rounded-full object-cover @2xl:h-6 @2xl:w-6" />}
-                destiny.gg profile ↗
-              </a>
+              <div className="mt-0.5 flex flex-wrap items-center gap-x-3 text-xs @2xl:justify-center @2xl:text-sm">
+                <a href={p.url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 font-bold underline" onClick={(e) => e.stopPropagation()}>
+                  {p.photoUrl && <img src={p.photoUrl} alt="" title="Profile photo" className="h-5 w-5 rounded-full object-cover @2xl:h-6 @2xl:w-6" />}
+                  <span>
+                    <span className="@max-2xl:hidden">destiny.gg </span>profile ↗
+                  </span>
+                </a>
+                <WrappedLink url={p.wrappedUrl} />
+              </div>
             )}
           </div>
         </div>
@@ -971,12 +984,12 @@ function HeroCard({ chatter }: { chatter: Chatter }) {
             <>
               <div className="grid shrink-0 grid-cols-3 gap-2 @2xl:gap-3">
                 <Tile label="Subscription" color={tier?.color} fit>
-                  <div className={big} style={tier ? { color: tier.color } : none}>
+                  <div className={big} style={tier ? { color: ink(tier.color) } : none}>
                     {tier ? `Tier ${tier.n}` : "None"}
                   </div>
                 </Tile>
                 <Tile label="Team" color={team?.color} fit>
-                  <div className={`flex items-center gap-1.5 ${big}`} style={team ? { color: team.color } : none}>
+                  <div className={`flex items-center gap-1.5 ${big}`} style={team ? { color: ink(team.color) } : none}>
                     {team?.emote && (
                       <span className="max-sm:hidden">
                         <Emote name={team.emote} size={0.8} title="" />
@@ -1041,6 +1054,7 @@ function SideCard({ chatter, free = false }: { chatter: Chatter; free?: boolean 
                 <span className="@max-sm:hidden">destiny.gg </span>profile ↗
               </a>
             )}
+            <WrappedLink url={p?.wrappedUrl} />
           </div>
         </div>
       </div>
@@ -1054,7 +1068,7 @@ function SideCard({ chatter, free = false }: { chatter: Chatter; free?: boolean 
                 <dt className="text-xs font-bold" style={{ color: "var(--muted)" }}>
                   {f.label}
                 </dt>
-                <dd className="truncate font-black" style={{ color: f.color }}>
+                <dd className="truncate font-black" style={{ color: f.color && ink(f.color) }}>
                   {f.text}
                 </dd>
               </div>
@@ -1103,6 +1117,7 @@ export function MatchCard({ chatter }: { chatter: Chatter }) {
                 destiny.gg profile ↗
               </a>
             )}
+            <WrappedLink url={p?.wrappedUrl} />
             {chatter.emote && (
               <span className="font-semibold" style={{ color: "var(--muted)" }}>
                 · <Trademark />: <b>{chatter.emote}</b>
@@ -1122,7 +1137,7 @@ export function MatchCard({ chatter }: { chatter: Chatter }) {
           <div className="grid gap-2 @sm:grid-cols-3">
             <Tile label="Subscription" color={tier?.color}>
               {tier ? (
-                <div className="text-xl font-black" style={{ color: tier.color }}>
+                <div className="text-xl font-black" style={{ color: ink(tier.color) }}>
                   Tier {tier.n}
                 </div>
               ) : (
@@ -1133,7 +1148,7 @@ export function MatchCard({ chatter }: { chatter: Chatter }) {
             </Tile>
             <Tile label="Team" color={team?.color}>
               {team ? (
-                <div className="flex items-center gap-2 text-xl font-black" style={{ color: team.color }}>
+                <div className="flex items-center gap-2 text-xl font-black" style={{ color: ink(team.color) }}>
                   {team.emote && <Emote name={team.emote} size={0.8} title="" />}
                   {team.name}
                 </div>

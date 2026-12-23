@@ -25,16 +25,21 @@
   --panel-border: #e3dbc2;
   --panel-shadow: #d7d0bb;
   --text: #5a4a38;
-  --muted: #9c8d73;
+  /* Dark enough to read (4.5:1) on every surface here, as are the header's and the chips' text (2026-12-23). */
+  --muted: #736651;
   --header: #6fb4ec;
-  --header-text: #ffffff;
+  --header-text: #1f3a52;
   --primary: #6de1c1;
   --primary-shadow: #44bd9c;
   --primary-text: #1d4c40;
   --cream: #fffdf2;
   --cream-shadow: #e2d9bf;
   --coral: #ef6b6b;
+  --coral-text: #4a1210;
+  /* Coral as text. */
+  --coral-ink: #b23030;
   --green: #74c291;
+  --green-text: #0f3a22;
   --highlight: #e4f6f0;
   /* Greentext, as chat shows it. */
   --greentext: #5f8f1f;
@@ -63,7 +68,7 @@
   --panel-border: #384255;
   --panel-shadow: #161e2b;
   --text: #eef0f4;
-  --muted: #9aa6b8;
+  --muted: #abb6c6;
   --header: #34557e;
   --header-text: #ffffff;
   --primary: #5fdcbb;
@@ -73,6 +78,7 @@
   --cream-shadow: #1c2533;
   --highlight: #2f4a4a;
   --greentext: #9fd062;
+  --coral-ink: #ff9a9a;
   --sky-top: #1b1f4a;
   --sky-bottom: #6b3d8f;
   --ground: #2f4a3b;
@@ -277,12 +283,12 @@ button.cozy-chip.coral:hover {
 .cozy-chip.coral {
   background: var(--coral);
   border-color: var(--coral);
-  color: white;
+  color: var(--coral-text);
 }
 .cozy-chip.green {
   background: var(--green);
   border-color: var(--green);
-  color: white;
+  color: var(--green-text);
 }
 
 .cozy-input {

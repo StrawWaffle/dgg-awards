@@ -189,14 +189,14 @@ export function Emote({
   useEffect(() => {
     for (const a of ref.current?.getAnimations({ subtree: true }) ?? []) a.playbackRate = rate;
   }, [rate]);
+  // An empty title: only decoration, so screen readers skip it.
+  const decoration = { "aria-hidden": true };
   const url = pictures.get(name);
   if (url) {
     return (
       <span
         ref={ref}
-        role="img"
-        aria-label={title ?? name}
-        title={title ?? name.slice(name.indexOf(":") + 1)}
+        {...(title === "" ? decoration : { role: "img", "aria-label": title ?? name, title: title ?? name.slice(name.indexOf(":") + 1) })}
         className={`emote-picture ${className}`}
         style={{ zoom: size, backgroundImage: `url("${url}")`, ...style }}
       />
@@ -208,9 +208,7 @@ export function Emote({
     <span className="text" style={{ display: "contents" }}>
       <span
         ref={ref}
-        role="img"
-        aria-label={title ?? name}
-        title={title ?? name}
+        {...(title === "" ? decoration : { role: "img", "aria-label": title ?? name, title: title ?? name })}
         className={`emote ${name} ${className}`}
         style={{ zoom: size, ...style }}
       />

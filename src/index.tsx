@@ -4,6 +4,7 @@ import site from "@/site.html";
 import { createApp } from "@/server/app";
 import { resumeClipJobs } from "@/server/clips";
 import { startOffsiteBackups } from "@/server/backups";
+import { startWrapped } from "@/server/wrapped";
 import { startAutoAdvance } from "@/server/auto-advance";
 import { emoteLoopSheet } from "@/server/lab/emote-loops";
 import { websocket } from "@/server/routes/lab";
@@ -49,5 +50,7 @@ resumeClipJobs().catch((error) => console.error("Resuming clip jobs failed:", er
 startOffsiteBackups();
 // DGGer moves on by itself when a round closes (src/server/auto-advance.ts).
 startAutoAdvance();
+// Who has a DGG Wrapped page to link to.
+void startWrapped();
 // The looping emotes' stylesheet is built from destiny.gg's, fetched now rather than on the first visit.
 emoteLoopSheet();

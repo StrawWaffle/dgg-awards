@@ -626,7 +626,7 @@ function Ballot({
                   </span>
                 )}
               </div>
-              {error && <p className="font-semibold" style={{ color: "var(--coral)" }}>{error}</p>}
+              {error && <p className="font-semibold" style={{ color: "var(--coral-ink)" }}>{error}</p>}
             </div>
           )}
 
@@ -690,7 +690,7 @@ function Ballot({
                   </span>
                 </div>
               )}
-              {error && <p className="font-semibold" style={{ color: "var(--coral)" }}>{error}</p>}
+              {error && <p className="font-semibold" style={{ color: "var(--coral-ink)" }}>{error}</p>}
             </div>
           )}
         </section>

@@ -581,7 +581,7 @@ function AwardSection({ award, onWatch, earlier }: { award: AwardResult; onWatch
           </p>
         )}
         {award.note && (
-          <p className="text-sm font-semibold" style={{ color: "var(--coral)" }}>
+          <p className="text-sm font-semibold" style={{ color: "var(--coral-ink)" }}>
             {award.note}
           </p>
         )}
@@ -654,7 +654,7 @@ function AwardSection({ award, onWatch, earlier }: { award: AwardResult; onWatch
                 <button
                   type="button"
                   className="cozy-row shrink-0 rounded-full p-1"
-                  style={{ color: "var(--coral)" }}
+                  style={{ color: "var(--coral-ink)" }}
                   onClick={() => onWatch(s.clip!)}
                   aria-label={`Watch the clip of ${s.title}`}
                   title="Watch the clip"
