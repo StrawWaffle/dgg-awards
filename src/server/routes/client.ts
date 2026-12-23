@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 import { getConfig } from "@/lib/data/driver";
 import { rejectInvalid, zValidator } from "@/server/middleware";
+import { keepError } from "@/server/error-log";
 import { clientError } from "@/server/schemas";
 import { BUILD } from "@/server/version";
 import { emoteLoopSheet } from "@/server/lab/emote-loops";
@@ -28,7 +29,8 @@ export const clientRoutes = new Hono()
 
   // A page's uncaught error, from the visitor's browser (src/lib/clientErrors.ts),
   // written to the server log. No IP address, and the browser only when the
-  // "recordAgent" setting is on (Settings → Privacy), as with votes.
+  // "recordAgent" setting is on (Settings → Privacy), as with votes. Also kept
+  // in a file that outlives deploys (src/server/error-log.ts), without the browser.
   .post("/api/client-error", zValidator("json", clientError, rejectInvalid), async (c) => {
     const now = Date.now();
     if (now - windowStart > 60_000) {
@@ -45,5 +47,6 @@ export const clientRoutes = new Hono()
     const { recordAgent } = await getConfig();
     const agent = recordAgent === "on" ? c.req.header("User-Agent") ?? "" : undefined;
     console.warn(`[client-error] ${JSON.stringify({ ...report, server: BUILD, ...(agent !== undefined ? { agent } : {}) })}`);
+    await keepError({ ...report, server: BUILD });
     return c.body(null, 204);
   });

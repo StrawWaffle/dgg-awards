@@ -181,14 +181,6 @@ export function Countdown({
   );
 }
 
-/**
- * The main vote was announced as 4–7 January (rinlux's post), but Settings has
- * it closing at the end of the 8th. Until rinlux says which, the plan shows the
- * announced day (StrawWaffle, 2026-12-23). Any other end date shows as set, so
- * this stops mattering once Settings changes; if the 8th is right, delete it.
- */
-const announcedEnd = (closesAt: number | null) => (closesAt === 1799470799 ? 1799384399 : closesAt);
-
 /** "Dec 26", or "Dec 26 – 30" over several days: the days announced, midnight to midnight in Miami. */
 function days(opensAt: number, closesAt: number | null) {
   const from = siteDay(opensAt, "short");
@@ -208,7 +200,7 @@ const about: Record<VotingStep["kind"], string> = {
 /** What's voted on when, with where we are now. */
 function Steps({ steps, now }: { steps: VotingStep[]; now: number }) {
   const rows = [
-    ...steps.map((s) => ({ key: s.name, name: s.name, when: days(s.opensAt, announcedEnd(s.closesAt)), text: about[s.kind], state: s.state, parts: s.parts })),
+    ...steps.map((s) => ({ key: s.name, name: s.name, when: days(s.opensAt, s.closesAt), text: about[s.kind], state: s.state, parts: s.parts })),
     { key: "results", name: "Results", when: "After that", text: "Destiny shows the winners on stream.", state: "later" as const, parts: [] },
   ];
   return (
