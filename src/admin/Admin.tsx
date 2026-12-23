@@ -109,7 +109,8 @@ function AdminPage() {
       value={tab}
       onValueChange={(v) => {
         setTab(v as Tab);
-        history.replaceState(null, "", `#${v}`);
+        // The full path: admin.html has <base href="/">, so "#votes" alone would become "/#votes".
+        history.replaceState(null, "", `${location.pathname}#${v}`);
       }}
       orientation="vertical"
       className="flex min-h-screen w-full flex-col bg-neutral-50 font-mono text-neutral-900 md:flex-row"
