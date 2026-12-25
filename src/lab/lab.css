@@ -236,7 +236,7 @@
 .cozy-card {
   transition: border-color 150ms ease, box-shadow 150ms ease;
 }
-.cozy-card:hover:not([aria-pressed="true"]) {
+.cozy-card:hover:not([aria-pressed="true"]):not([data-on]) {
   border-color: color-mix(in oklab, var(--primary-shadow) 70%, var(--panel-border)) !important;
 }
 a.cozy-chip,

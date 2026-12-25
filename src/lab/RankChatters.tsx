@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useBursts } from "@/lab/Bursts";
 import { bioOf } from "@/lib/dgger";
+import { Linked } from "@/lab/Linked";
 import { Emote } from "@/lab/Emote";
 import type { ChatYear } from "@/server/dgger-chat";
 import { sfx } from "@/lab/sfx";
@@ -1022,7 +1023,7 @@ function HeroCard({ chatter }: { chatter: Chatter }) {
               </div>
               <Tile label="Bio" fit className="max-h-[48%] min-h-0 shrink-0 overflow-y-auto">
                 {bio ? (
-                  <p className="whitespace-pre-line text-sm font-semibold [overflow-wrap:anywhere] @2xl:text-base">{bio}</p>
+                  <p className="whitespace-pre-line text-sm font-semibold [overflow-wrap:anywhere] @2xl:text-base"><Linked text={bio} /></p>
                 ) : (
                   <Nothing text="No bio" emote="SHRUGSTINY" size={0.7} />
                 )}
@@ -1092,7 +1093,7 @@ function SideCard({ chatter, free = false }: { chatter: Chatter; free?: boolean 
           </dl>
           <div className={`rounded-[14px] border-2 px-2.5 py-1.5 ${free ? "" : "max-h-[40%] min-h-9 shrink overflow-y-auto"}`} style={{ borderColor: "var(--panel-border)" }}>
             {p.bio && bio ? (
-              <p className="whitespace-pre-line text-sm font-semibold [overflow-wrap:anywhere] @sm:text-base">{bio}</p>
+              <p className="whitespace-pre-line text-sm font-semibold [overflow-wrap:anywhere] @sm:text-base"><Linked text={bio} /></p>
             ) : (
               <Nothing text="No bio" emote="SHRUGSTINY" size={0.6} />
             )}
@@ -1207,7 +1208,7 @@ export function MatchCard({ chatter }: { chatter: Chatter }) {
           {p.chat && <TopEmotes year={p.chat} />}
           <Tile label="Bio">
             {bio ? (
-              <p className="whitespace-pre-line font-semibold [overflow-wrap:anywhere]">{bio}</p>
+              <p className="whitespace-pre-line font-semibold [overflow-wrap:anywhere]"><Linked text={bio} /></p>
             ) : (
               <Nothing text="No bio" emote="SHRUGSTINY" size={0.8} />
             )}

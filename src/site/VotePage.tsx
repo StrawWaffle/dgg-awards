@@ -7,6 +7,7 @@ import { Emote } from "@/lab/Emote";
 import { RetryImg } from "@/lab/RetryImg";
 import { cssVar } from "@/lab/sketch";
 import { type Chatter, Final, MatchCard, TopTen, useProfile } from "@/lab/RankChatters";
+import { Linked } from "@/lab/Linked";
 import { DGGER, bioOf, isChatterAward, thanksFor } from "@/lib/dgger";
 import { type Round, type Window, inARound, nextOpening, nextPart, votableNow, windowOf } from "@/lib/rounds";
 import { type Stage, canPreview, votingStages } from "@/lib/previews";
@@ -817,49 +818,40 @@ function NomineeCard({
       {about && (
         // A description is shown whole; a bio is cut, as their profile has all of it.
         <p className={`px-1 pt-1 text-xs font-semibold wrap-anywhere ${n.description ? "" : "line-clamp-4"}`} style={{ color: "var(--muted)" }}>
-          {about}
+          <Linked text={about} />
         </p>
       )}
     </>
   );
 
+  // The card's button lies over its content, not around it: a button can't hold
+  // the links in a bio, or the Profile button. Those stand above it (z-10).
+  const cover = "absolute inset-0 cursor-pointer rounded-[18px] disabled:cursor-default";
   if (!buttons) {
-    const card = (
-      <button
+    return (
+      <div
         data-nominee={n.id}
-        type="button"
-        onClick={onChoose}
-        disabled={mine}
-        className={`${mine ? "" : "cozy-card"} group flex h-full w-full flex-col justify-start rounded-[20px] border-2 p-2 text-left active:translate-y-[3px] disabled:cursor-default`}
+        data-on={on || undefined}
+        className={`${mine ? "" : "cozy-card active:translate-y-[3px]"} group relative flex h-full flex-col rounded-[20px] border-2 p-2`}
         style={frame}
-        aria-pressed={on}
       >
         {body}
-      </button>
-    );
-    if (!onProfile) return card;
-    return (
-      <div className="relative h-full">
-        {card}
-        {/* Beside the card's button, over its picture (a button can't hold another). */}
-        <button type="button" className="cozy-chip absolute top-4 right-4 cursor-pointer" onClick={onProfile}>
-          Profile
-        </button>
+        <button type="button" className={cover} onClick={onChoose} disabled={mine} aria-label={rank === null ? n.title : `${n.title}, ranked #${rank}`} aria-pressed={on} />
+        {onProfile && (
+          <button type="button" className="cozy-chip absolute top-3.5 right-3.5 z-10 cursor-pointer" onClick={onProfile}>
+            Profile
+          </button>
+        )}
       </div>
     );
   }
 
   return (
     <div data-nominee={n.id} className="flex h-full flex-col rounded-[20px] border-2 p-2" style={frame}>
-      <button
-        type="button"
-        onClick={clip ? onWatch : onChoose}
-        disabled={!clip && mine}
-        className="group flex flex-1 cursor-pointer flex-col justify-start text-left disabled:cursor-default"
-        aria-label={clip ? `Watch the clip of ${n.title}` : undefined}
-      >
+      <div className="group relative flex flex-1 flex-col">
         {body}
-      </button>
+        <button type="button" className={cover} onClick={clip ? onWatch : onChoose} disabled={!clip && mine} aria-label={clip ? `Watch the clip of ${n.title}` : n.title} />
+      </div>
       {!mine && (
         <button
           type="button"
