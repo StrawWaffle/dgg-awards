@@ -1,7 +1,10 @@
 // The destiny.gg profile parser, against a made-up page with the same
 // structure as destiny.gg/u/<name> (no real profile is stored here).
 import { afterEach, describe, expect, setSystemTime, test } from "bun:test";
-import { type DggProfile, cachedDggProfile, parseDggProfile, rebuildSignature, refreshDggProfile } from "@/server/dgg-profile";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { type DggProfile, cachedDggProfile, loadProfiles, parseDggProfile, rebuildSignature, refreshDggProfile, saveProfiles } from "@/server/dgg-profile";
 
 const card = (signature: string) => `
 <main class="wrapper public-profile">
@@ -110,14 +113,40 @@ describe("kept profiles", () => {
     expect(await refreshDggProfile("Safe", async () => null)).toBeNull();
     expect((await cachedDggProfile("Safe", down))?.bio).toBe("good");
   });
-  test("with destiny.gg down, an old copy is used, and asked for again after five minutes", async () => {
+  test("an old copy is given at once, a new one fetched for the next to ask", async () => {
     const t = Date.now();
     await cachedDggProfile("Stale", as("old"));
     setSystemTime(new Date(t + 7 * 3600_000));
     expect((await cachedDggProfile("Stale", down))?.bio).toBe("old");
+    // Not asked again for five minutes.
+    expect((await cachedDggProfile("Stale", as("new")))?.bio).toBe("old");
+    await Bun.sleep(1);
     expect((await cachedDggProfile("Stale", as("new")))?.bio).toBe("old");
     setSystemTime(new Date(t + 7 * 3600_000 + 6 * 60_000));
-    expect((await cachedDggProfile("Stale", as("new")))?.bio).toBe("new");
+    expect((await cachedDggProfile("Stale", as("new")))?.bio).toBe("old");
+    await Bun.sleep(1);
+    expect((await cachedDggProfile("Stale", down))?.bio).toBe("new");
+  });
+  test("saved to a file and read back; a broken file is no harm", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "profiles-"));
+    const file = join(dir, "cache", "p.json");
+    await cachedDggProfile("Saved", as("kept"));
+    await saveProfiles(file);
+    expect((await Bun.file(file).json()).saved.profile.bio).toBe("kept");
+    await Bun.write(file, JSON.stringify({ fromfile: { at: Date.now(), profile: { name: "FromFile", bio: "hi" } }, bad: {} }));
+    await loadProfiles(file);
+    expect((await cachedDggProfile("FromFile", down))?.bio).toBe("hi");
+    expect(cachedDggProfile("bad", down)).rejects.toThrow("503");
+    await Bun.write(file, "{ not json");
+    await loadProfiles(file);
+    expect((await cachedDggProfile("Saved", down))?.bio).toBe("kept");
+    await rm(dir, { recursive: true, force: true });
+  });
+  test("many asking at once is one request", async () => {
+    let asked = 0;
+    const slow = async () => (asked++, await Bun.sleep(5), { name: "x", bio: "one" } as DggProfile);
+    await Promise.all([1, 2, 3].map(() => cachedDggProfile("Crowd", slow)));
+    expect(asked).toBe(1);
   });
   test("with no copy, the failure shows, and isn't kept", async () => {
     expect(cachedDggProfile("Nobody", down)).rejects.toThrow("503");

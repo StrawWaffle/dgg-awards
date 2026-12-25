@@ -28,9 +28,10 @@ import { envAdminWarnings, isEnvAdmin, parseEnvAdmins } from "@/server/env-admin
 /** Signed-in people's own destiny.gg profiles, kept 10 minutes. */
 const profiles = new Map<string, { at: number; profile: DggProfile | null }>();
 
-/** When each nominee last updated their card: once a minute at most, so destiny.gg isn't hammered. */
-const refreshed = new Map<number, number>();
-const REFRESH_MS = 60_000;
+/** When each nominee may update their card again: every ten minutes (StrawWaffle), or a minute after one that failed. */
+const refreshAgain = new Map<number, number>();
+const REFRESH_MS = 10 * 60_000;
+const FAILED_MS = 60_000;
 
 /** Is this chatter on a card voters can see? Not said before the award opens: its nominees are private till then. */
 async function onACard(name: string) {
@@ -246,8 +247,14 @@ export const authRoutes = new Hono()
     const user = await getUser(c.get("session").uid);
     if (!user) return c.body(null, 400);
     if (!(await onACard(user.name))) return c.text("Only nominees have a card here.", 403);
-    if (Date.now() - (refreshed.get(user.uid) ?? 0) < REFRESH_MS) return c.text("You just did that. Try again in a minute.", 429);
-    refreshed.set(user.uid, Date.now());
+    const wait = (refreshAgain.get(user.uid) ?? 0) - Date.now();
+    if (wait > 0) {
+      const minutes = Math.ceil(wait / 60_000);
+      c.header("Retry-After", String(Math.ceil(wait / 1000)));
+      return c.text(`You can update again in ${minutes} ${minutes === 1 ? "minute" : "minutes"}.`, 429);
+    }
+    // Set before asking, so pressing twice at once is still one request.
+    refreshAgain.set(user.uid, Date.now() + REFRESH_MS);
     try {
       const profile = await refreshDggProfile(user.name);
       if (!profile) return c.text("destiny.gg has no profile under your name.", 404);
@@ -255,7 +262,7 @@ export const authRoutes = new Hono()
       return c.json({ profile }, 200);
     } catch (error) {
       console.error("destiny.gg profile:", (error as Error).message);
-      refreshed.delete(user.uid);
+      refreshAgain.set(user.uid, Date.now() + FAILED_MS);
       return c.text("Couldn't reach destiny.gg. Your card stays as it was, try again in a bit.", 502);
     }
   });

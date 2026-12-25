@@ -5,6 +5,9 @@ import { createApp } from "@/server/app";
 import { resumeClipJobs } from "@/server/clips";
 import { startOffsiteBackups } from "@/server/backups";
 import { startWrapped } from "@/server/wrapped";
+import { chatterName, startProfiles } from "@/server/dgg-profile";
+import { getCategoryNominees } from "@/lib/data/driver";
+import { DGGER } from "@/lib/dgger";
 import { startAutoAdvance } from "@/server/auto-advance";
 import { emoteLoopSheet } from "@/server/lab/emote-loops";
 import { websocket } from "@/server/routes/lab";
@@ -52,5 +55,7 @@ startOffsiteBackups();
 startAutoAdvance();
 // Who has a DGG Wrapped page to link to.
 void startWrapped();
+// The groups' and the final's destiny.gg profiles, kept from before and fetched ahead of the vote.
+void startProfiles(async () => (await Promise.all([...DGGER.groups, DGGER.final].map(getCategoryNominees))).flat().map((o) => chatterName(o.title)));
 // The looping emotes' stylesheet is built from destiny.gg's, fetched now rather than on the first visit.
 emoteLoopSheet();

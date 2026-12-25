@@ -7,6 +7,9 @@
 // since, bio and the hand-drawn signature. Nationality, gender and age are on
 // the page too and deliberately not read.
 
+import { mkdir, rename } from "node:fs/promises";
+import { dirname, join } from "node:path";
+
 export type DggProfile = {
   name: string;
   url: string;
@@ -34,7 +37,7 @@ export async function fetchDggProfile(
 ): Promise<DggProfile | null> {
   if (!DGG_NAME.test(name)) return null;
   const url = profileUrl(name, origin);
-  const res = await fetch(url, { headers: { "User-Agent": "dgg-awards" } });
+  const res = await fetch(url, { headers: { "User-Agent": "dgg-awards" }, signal: AbortSignal.timeout(15_000) });
   if (res.status === 404) return null;
   if (!res.ok) throw new Error(`destiny.gg answered ${res.status} for ${url}`);
   return parseDggProfile(await res.text(), url);
@@ -43,40 +46,99 @@ export async function fetchDggProfile(
 /** A chatter nominee's destiny.gg name: its title without the list number ("12. Pizza" → "Pizza"). */
 export const chatterName = (title: string) => title.replace(/^\d+\.\s*/, "").trim();
 
-const cache = new Map<string, { at: number; profile: Promise<DggProfile | null> }>();
-const CACHE_MS = 6 * 3600 * 1000;
+type Kept = { at: number; profile: DggProfile };
+/** By lower-case name. Saved beside the database, so a restart, a deploy or destiny.gg being down doesn't empty the cards. */
+const kept = new Map<string, Kept>();
+/** Being fetched for the first time: everyone asking meanwhile waits for the one answer. */
+const fetching = new Map<string, Promise<DggProfile | null>>();
+const CACHE_MS = 6 * 3600_000;
+const RETRY_MS = 5 * 60_000;
+export const PROFILES_FILE = join(dirname(process.env.DB_FILE_NAME ?? "./sqlite.db"), "cache", "dgg-profiles.json");
+
+/** Read the saved profiles, at startup. A missing or broken file means starting empty. */
+export async function loadProfiles(file = PROFILES_FILE) {
+  try {
+    const saved = (await Bun.file(file).json()) as Record<string, Kept>;
+    for (const [key, k] of Object.entries(saved)) if (k?.profile?.name && Number.isFinite(k.at) && !kept.has(key)) kept.set(key, k);
+  } catch {}
+  return kept.size;
+}
+
+let saving: Promise<void> = Promise.resolve();
+/** Written to a second file first, then swapped in, so a stop halfway can't leave half a file. */
+export function saveProfiles(file = PROFILES_FILE) {
+  saving = saving.then(async () => {
+    try {
+      await mkdir(dirname(file), { recursive: true });
+      await Bun.write(`${file}.new`, JSON.stringify(Object.fromEntries(kept)));
+      await rename(`${file}.new`, file);
+    } catch (error) {
+      console.error("Saving profiles:", (error as Error).message);
+    }
+  });
+  return saving;
+}
+
+let timer: ReturnType<typeof setTimeout> | undefined;
+function keep(name: string, profile: DggProfile) {
+  kept.set(name.toLowerCase(), { at: Date.now(), profile });
+  // Many come in at once: one write for them all.
+  timer ??= setTimeout(() => {
+    timer = undefined;
+    void saveProfiles();
+  }, 2000);
+}
+
 /**
- * `fetchDggProfile`, kept for six hours per name: voters all see the same
- * cards, so destiny.gg is asked once per chatter, not once per voter. A
- * failed fetch isn't kept; when there's an older copy, that's used instead,
- * and destiny.gg is asked again after a while.
+ * `fetchDggProfile`, kept: voters all see the same cards, so destiny.gg is
+ * asked once per chatter, not once per voter. After six hours the kept one is
+ * still given at once, while a new one is fetched for the next to ask; if
+ * that fails or finds nothing, the kept one stays.
  */
 export function cachedDggProfile(name: string, load = fetchDggProfile): Promise<DggProfile | null> {
   const key = name.toLowerCase();
-  const hit = cache.get(key);
-  if (hit && Date.now() - hit.at < CACHE_MS) return hit.profile;
-  const profile = load(name).catch((error) => {
-    if (!hit) {
-      cache.delete(key);
-      throw error;
+  const hit = kept.get(key);
+  if (hit) {
+    if (Date.now() - hit.at >= CACHE_MS) {
+      hit.at = Date.now() - CACHE_MS + RETRY_MS;
+      refreshDggProfile(name, load).catch((error) => console.error("destiny.gg profile:", (error as Error).message));
     }
-    console.error(error);
-    cache.set(key, { at: Date.now() - CACHE_MS + RETRY_MS, profile: hit.profile });
-    return hit.profile;
-  });
-  cache.set(key, { at: Date.now(), profile });
-  return profile;
+    return Promise.resolve(hit.profile);
+  }
+  const already = fetching.get(key);
+  if (already) return already;
+  const first = refreshDggProfile(name, load).finally(() => fetching.delete(key));
+  fetching.set(key, first);
+  return first;
 }
-const RETRY_MS = 5 * 60_000;
 
-/**
- * Ask destiny.gg again now, for the chatter themselves (the account menu).
- * Only a profile that came through replaces the kept one.
- */
+/** Ask destiny.gg now. Only a profile that came through replaces the kept one. */
 export async function refreshDggProfile(name: string, load = fetchDggProfile): Promise<DggProfile | null> {
   const profile = await load(name);
-  if (profile) cache.set(name.toLowerCase(), { at: Date.now(), profile: Promise.resolve(profile) });
+  if (profile) keep(name, profile);
   return profile;
+}
+
+/**
+ * Keep every chatter's profile at hand before voters ask: `names` one at a
+ * time, now and every hour, asking destiny.gg only for those due.
+ */
+export async function startProfiles(names: () => Promise<string[]>) {
+  const n = await loadProfiles();
+  if (n) console.log(`destiny.gg profiles: ${n} kept from before.`);
+  const run = async () => {
+    try {
+      for (const name of await names()) {
+        if (!DGG_NAME.test(name) || Date.now() - (kept.get(name.toLowerCase())?.at ?? 0) < CACHE_MS) continue;
+        await refreshDggProfile(name).catch((error) => console.error("destiny.gg profile:", (error as Error).message));
+        await Bun.sleep(500);
+      }
+    } catch (error) {
+      console.error("Keeping profiles:", error);
+    }
+  };
+  setTimeout(run, 5000);
+  setInterval(run, 3600_000);
 }
 
 /** Parse the profile page HTML. Exported for tests. */
