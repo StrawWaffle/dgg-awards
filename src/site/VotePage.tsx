@@ -8,7 +8,7 @@ import { RetryImg } from "@/lab/RetryImg";
 import { cssVar } from "@/lab/sketch";
 import { type Chatter, Final, MatchCard, TopTen } from "@/lab/RankChatters";
 import { isChatterAward, thanksFor } from "@/lib/dgger";
-import { type Round, inARound, nextOpening, votableNow, windowOf } from "@/lib/rounds";
+import { type Round, type Window, inARound, nextOpening, nextPart, votableNow, windowOf } from "@/lib/rounds";
 import { type Stage, canPreview, votingStages } from "@/lib/previews";
 import type { Places } from "@/lib/voting";
 import { siteDay } from "@/lib/zoned";
@@ -105,13 +105,15 @@ export function VotePage({
 }) {
   // Admins and reviewers: they preview, and read nominees and profiles from the admin routes.
   const admin = canPreview(me);
-  const now = Date.now();
+  const now = Date.now() + (config?.clock ?? 0) * 1000;
   const start = seconds(config?.startTime);
   const rounds = config?.rounds ?? [];
 
   const [awards, setAwards] = useState<Award[] | null | "locked">(null);
   const [voted, setVoted] = useState<Record<string, string[]>>({});
   const [ranking, setRanking] = useState(false);
+  /** In a preview of a round with an award a day (DGGer's groups): which day's. */
+  const [part, setPart] = useState(0);
   useEffect(() => {
     if (me === undefined || !config) return;
     // Admins load from the admin list, so a locked site can still be previewed.
@@ -174,7 +176,7 @@ export function VotePage({
   const names = [...new Set(list.map((a) => a.round).filter((r): r is string => !!r))];
   const stageRound = previewStage ? votingStages[previewStage] : undefined;
   const previewRound = stageRound === undefined || stageRound === null ? null : (names[stageRound] ?? null);
-  const shown = !preview
+  const stageAwards = !preview
     ? votable
     : stageRound === undefined
       ? list
@@ -182,17 +184,51 @@ export function VotePage({
         ? list.filter((a) => !a.round)
         : list.filter((a) => a.round === previewRound);
   const bannerRound = preview ? previewRound : round;
+  // Awards of the round that open on different days: voters get one at a time, so the preview does too.
+  const daily = preview && previewRound !== null && new Set(stageAwards.map((a) => a.opensAt)).size > 1;
+  const shown = daily ? stageAwards.slice(part, part + 1) : stageAwards;
+  const today = shown.length === 1 && inARound(shown[0]!) ? shown[0]! : null;
+  const windows: Window[] | undefined = daily
+    ? stageAwards.map((a) => ({ title: a.title, opensAt: a.opensAt ?? 0, closesAt: a.closesAt ?? 0 }))
+    : rounds.find((r) => r.name === bannerRound)?.windows;
+  const upNext = today && nextPart(windows, today.opensAt!);
+  // A preview without real dates has made-up ones: don't show those.
+  const others = start && start > now && (!preview || config.clock !== undefined) ? `The other awards open ${siteDay(start / 1000)}.` : "The other awards open later.";
   return (
     <>
       {bannerRound && !ranking && (
         <div className="cozy-panel mb-4 flex flex-wrap items-center gap-3 px-5 py-3" style={{ background: "var(--highlight)" }}>
-          <span className="cozy-chip coral">{bannerRound}</span>
+          <span className="cozy-chip coral">{windows && today ? today.title : bannerRound}</span>
           <span className="font-semibold">
-            This round has its own vote{roundEnd && !preview ? `, open until ${when(roundEnd)}` : ""}. {!preview && start && start > now ? `The other awards open ${siteDay(start / 1000)}.` : "The other awards open later."}
+            {windows && today
+              ? `${today.title} is open for one day only, until ${when(today.closesAt! * 1000)}.${upNext ? ` ${upNext.title} opens ${siteDay(upNext.opensAt)}.` : ""}`
+              : `This round has its own vote${roundEnd && !preview ? `, open until ${when(roundEnd)}` : ""}.`}{" "}
+            {others}
           </span>
         </div>
       )}
-      <Ballot awards={shown} me={me} preview={preview} voted={voted} setVoted={setVoted} end={end} rounds={rounds} onRanking={setRanking} />
+      {daily && !ranking && (
+        <div className="cozy-panel mb-4 flex flex-wrap items-center gap-2 px-5 py-3" role="group" aria-label="Day to preview">
+          <span className="mr-1 font-semibold">Voters get one a day. Preview:</span>
+          {stageAwards.map((a, i) => (
+            <button key={a.id} type="button" className={`cozy-btn ${i === part ? "primary" : ""}`} aria-pressed={i === part} onClick={() => setPart(i)}>
+              {a.title.replace(/^DGGer /, "")}
+              {a.opensAt ? `, ${siteDay(a.opensAt, "short")}` : ""}
+            </button>
+          ))}
+        </div>
+      )}
+      <Ballot
+        key={daily ? shown[0]?.id : undefined}
+        awards={shown}
+        me={me}
+        preview={preview}
+        voted={voted}
+        setVoted={setVoted}
+        end={daily && today ? today.closesAt! * 1000 : end}
+        rounds={rounds}
+        onRanking={setRanking}
+      />
     </>
   );
 }

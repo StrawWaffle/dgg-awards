@@ -62,4 +62,10 @@ describe("thanksFor", () => {
     expect(thanksFor([{ id: a }], rounds)).toContain("The top 2 of each group");
     expect(thanksFor([{ id: "ally" }, { id: DGGER.final }], rounds)).toContain("revealed on stream");
   });
+  test("a group says which one is next, and the last says nothing of it", () => {
+    const day = (i: number) => ({ title: `DGGer Group ${"ABCDE"[i]}`, opensAt: 1798261200 + i * 86400, closesAt: 1798347599 + i * 86400 });
+    const daily = [{ opensAt: day(0).opensAt, windows: [0, 1, 2, 3, 4].map(day) }];
+    expect(thanksFor([{ id: a, closesAt: day(0).closesAt }], daily)).toEndWith("Come back on December 27 for DGGer Group B.");
+    expect(thanksFor([{ id: DGGER.groups[4]!, closesAt: day(4).closesAt }], daily)).toEndWith("final.");
+  });
 });

@@ -27,6 +27,8 @@ export type SiteConfig = {
   rounds?: Round[];
   /** Every round's name in award order, dated or not (for the previews). */
   roundNames?: string[];
+  /** In a preview: seconds to add to the time now, to see the real dates on another day. */
+  clock?: number;
 };
 /** `reviewer`: sees the previews and the lab, but not the admin page or the real results. */
 export type Me = { uid: number; name: string; admin: boolean; reviewer?: boolean } | null;
@@ -108,6 +110,14 @@ function stageConfig(config: SiteConfig, stage: Stage): SiteConfig {
   const start = Number(config.startTime) || 0;
   const end = Number(config.endTime) || 0;
   const dates = (s: number, e: number) => ({ startTime: String(s), endTime: String(e) });
+  // With real dates set, the preview keeps them and moves the clock instead:
+  // to midday on the stage's first day, or a day before voting starts.
+  const rounds = config.rounds ?? [];
+  const day = { before: rounds[0]?.opensAt, wildcards: rounds[0]?.opensAt, groups: rounds[1]?.opensAt, voting: start, closed: 0, results: 0 }[stage];
+  if (day && start && end && rounds.length > 0 && rounds.length === (config.roundNames ?? []).length) {
+    const at = stage === "before" ? day - DAY : day + DAY / 2;
+    return { ...config, viewingMode: stage === "before" ? "locked" : "voting", clock: at - now };
+  }
   // The rounds, laid out around now so the previewed one is open (or, before
   // voting, all to come; once the main vote is on, all past).
   const names = config.roundNames ?? [];

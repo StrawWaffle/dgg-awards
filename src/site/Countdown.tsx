@@ -3,7 +3,7 @@ import { useBursts } from "@/lab/Bursts";
 import { Emote } from "@/lab/Emote";
 import { Sketch } from "@/lab/sketch";
 import { type VotingStep, nextOpening, openPart, roundNow, votingSteps } from "@/lib/rounds";
-import { siteDay } from "@/lib/zoned";
+import { siteDay, siteWeekday } from "@/lib/zoned";
 import type { SiteConfig } from "@/site/Site";
 
 type Phase = "unknown" | "before" | "open" | "closed" | "results";
@@ -43,11 +43,12 @@ export function Countdown({
   onResults: (e: React.MouseEvent) => void;
   onChat: (e: React.MouseEvent) => void;
 }) {
-  const [now, setNow] = useState(Date.now());
+  const [tick, setTick] = useState(Date.now());
+  const now = tick + (config?.clock ?? 0) * 1000;
   const box = useRef<HTMLDivElement>(null);
   const [bursts, fire] = useBursts();
   useEffect(() => {
-    const t = setInterval(() => setNow(Date.now()), 1000);
+    const t = setInterval(() => setTick(Date.now()), 1000);
     return () => clearInterval(t);
   }, []);
   const mainStart = timeOf(config?.startTime);
@@ -192,7 +193,7 @@ function days(opensAt: number, closesAt: number | null) {
 
 const about: Record<VotingStep["kind"], string> = {
   wildcards: "Everyone makes a top 10 of chatters. The top 5 overall join the groups.",
-  groups: "The top 2 of each group go through to the final.",
+  groups: "One group a day, open that day only. The top 2 of each go through to the final.",
   round: "",
   main: "Vote on every other award, and on the DGGer of the Year final.",
 };
@@ -234,13 +235,23 @@ function Steps({ steps, now }: { steps: VotingStep[]; now: number }) {
                 </p>
               )}
               {r.parts.length > 0 && r.state !== "done" && (
-                <ul className="mt-1.5 flex flex-wrap gap-x-4 gap-y-0.5 text-sm font-semibold">
+                // A line a day, so it's plain that each has its own.
+                <ul className="mt-2 border-t-2" style={{ borderColor: "var(--panel-border)" }}>
                   {r.parts.map((p) => {
                     const open = r.state === "now" && now >= p.opensAt && now <= p.closesAt;
+                    const over = now > p.closesAt;
+                    const oneDay = siteDay(p.opensAt) === siteDay(p.closesAt);
                     return (
-                      <li key={p.title} style={open ? undefined : { color: "var(--muted)" }} className={open ? "font-extrabold" : ""}>
-                        {p.title.replace(/^DGGer /, "")}: {days(p.opensAt, p.closesAt)}
-                        {open && " (now)"}
+                      <li
+                        key={p.title}
+                        aria-current={open ? "date" : undefined}
+                        className={`flex min-h-9 items-center gap-3 border-b-2 py-1 text-sm last:border-b-0 last:pb-0 ${open ? "font-extrabold" : "font-semibold"}`}
+                        style={{ borderColor: "var(--panel-border)", color: over ? "var(--muted)" : undefined }}
+                      >
+                        <span className="w-24 shrink-0 tabular-nums">{oneDay ? siteWeekday(p.opensAt) : days(p.opensAt, p.closesAt)}</span>
+                        <span>{p.title.replace(/^DGGer /, "")}</span>
+                        {open && <span className="cozy-chip coral ml-auto">Open now</span>}
+                        {over && <span className="ml-auto">Closed</span>}
                       </li>
                     );
                   })}

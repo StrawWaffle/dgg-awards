@@ -112,6 +112,10 @@ export function openPart(round: Round, now: number): { name: string; closesAt: n
   return { name: open.map((w) => w.title).join(" and "), closesAt: open[0]!.closesAt };
 }
 
+/** The part of a round that opens next: the first of these windows still to open. */
+export const nextPart = (windows: Window[] | undefined, now: number) =>
+  (windows ?? []).filter((w) => w.opensAt > now).sort((a, b) => a.opensAt - b.opensAt)[0];
+
 /** When voting first opens: the earliest of the site's start and the rounds'. */
 export function firstOpening(site: SiteTimes, rounds: Round[]) {
   const times = [num(site.startTime), ...rounds.map((r) => r.opensAt)].filter((t): t is number => t !== null);

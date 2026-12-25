@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { type Timing, nextOpening, openPart, roundNow, roundsOf, shownNow, votableNow, votingSteps } from "@/lib/rounds";
+import { type Timing, nextOpening, nextPart, openPart, roundNow, roundsOf, shownNow, votableNow, votingSteps } from "@/lib/rounds";
 
 const site = { viewingMode: "voting", startTime: "1000", endTime: "2000" };
 const main: Timing = { id: "ally", nominees: 3 };
@@ -83,6 +83,12 @@ describe("a round with an award a day (DGGer's groups, 2026-12-18)", () => {
     expect(r).toMatchObject({ name: "G", opensAt: 1000, closesAt: 1299 });
     expect(r!.windows!.map((w) => w.title)).toEqual(["Group A", "Group B", "Group C"]);
     expect(openPart(r!, 1150)).toEqual({ name: "Group B", closesAt: 1199 });
+  });
+  test("the next group to open, until the last", () => {
+    const { windows } = roundsOf(groups)[0]!;
+    expect(nextPart(windows, 1050)?.title).toBe("Group B");
+    expect(nextPart(windows, 1250)).toBeUndefined();
+    expect(nextPart(undefined, 0)).toBeUndefined();
   });
   test("a gap between groups isn't open, and counts down to the next group", () => {
     const gappy = [day(0, "Group A"), { ...day(2, "Group C") }];

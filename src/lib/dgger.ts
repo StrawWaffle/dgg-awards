@@ -1,3 +1,4 @@
+import { type Window, nextPart } from "@/lib/rounds";
 import { siteDay } from "@/lib/zoned";
 
 // DGGer's awards (rinlux, 2026-11-20): the wildcards, the five groups and the
@@ -28,7 +29,7 @@ export const nextRoundOf = (id: string): string[] =>
  * and groups' winners go on to the next vote; only the main vote's are
  * revealed on stream. The groups' date is the announced one (Miami's), as on the front page.
  */
-export function thanksFor(awards: { id: string; closesAt?: number | null }[], rounds: { opensAt: number }[]): string {
+export function thanksFor(awards: { id: string; closesAt?: number | null }[], rounds: { opensAt: number; windows?: Window[] }[]): string {
   const wildcards = awards.find((a) => a.id === DGGER.wildcards);
   if (wildcards) {
     const opens = rounds.map((r) => r.opensAt).filter((at) => at >= (wildcards.closesAt ?? Infinity));
@@ -36,7 +37,10 @@ export function thanksFor(awards: { id: string; closesAt?: number | null }[], ro
     return `Your top 10 is in. The top ${DGGER.wildcardsThrough} wildcards join the groups${from}.`;
   }
   if (awards.length > 0 && awards.every((a) => DGGER.groups.includes(a.id))) {
-    return `Your vote is in. The top ${DGGER.groupThrough} of each group go through to the DGGer of the Year final.`;
+    // A group a day: say when the next one opens, or people think that was it.
+    const closes = Math.max(...awards.map((a) => a.closesAt ?? Infinity));
+    const next = nextPart(rounds.flatMap((r) => r.windows ?? []), closes);
+    return `Your vote is in. The top ${DGGER.groupThrough} of each group go through to the DGGer of the Year final.${next ? ` Come back on ${siteDay(next.opensAt)} for ${next.title}.` : ""}`;
   }
   return "Every award is in. The winners are revealed on stream.";
 }

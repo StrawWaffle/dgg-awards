@@ -11,6 +11,10 @@ export const SITE_TIME_ZONE_LABEL = "Miami time";
 export const siteDay = (seconds: number, month: "long" | "short" = "long") =>
   new Intl.DateTimeFormat("en-US", { timeZone: SITE_TIME_ZONE, month, day: "numeric" }).format(new Date(seconds * 1000));
 
+/** The same with its weekday: "Sat, Dec 26". */
+export const siteWeekday = (seconds: number) =>
+  new Intl.DateTimeFormat("en-US", { timeZone: SITE_TIME_ZONE, weekday: "short", month: "short", day: "numeric" }).format(new Date(seconds * 1000));
+
 /** The zone's offset from UTC at an instant, in minutes (Eastern in winter: -300). */
 export function offsetMinutes(ms: number, timeZone = SITE_TIME_ZONE) {
   const parts = Object.fromEntries(
