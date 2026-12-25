@@ -22,7 +22,7 @@ type Profile = {
  */
 export function UserMenu({ me }: { me: Me | undefined }) {
   const [profile, setProfile] = useState<Profile | null>(null);
-  /** On a card voters can see: they can bring it up to date. */
+  /** Up for a DGGer vote that's open or still to come: they can bring their card up to date. */
   const [nominee, setNominee] = useState(false);
   const { open, setOpen, box, hover } = useHoverMenu();
 

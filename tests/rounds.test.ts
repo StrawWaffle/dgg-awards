@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { type Timing, nextOpening, nextPart, openPart, roundNow, roundsOf, shownNow, votableNow, votingSteps } from "@/lib/rounds";
+import { type Timing, nextOpening, nextPart, notOverYet, openPart, roundNow, roundsOf, shownNow, votableNow, votingSteps } from "@/lib/rounds";
 
 const site = { viewingMode: "voting", startTime: "1000", endTime: "2000" };
 const main: Timing = { id: "ally", nominees: 3 };
@@ -100,6 +100,23 @@ describe("a round with an award a day (DGGer's groups, 2026-12-18)", () => {
     const same = groups.map((g) => ({ ...g, opensAt: 1000, closesAt: 1299 }));
     expect(roundsOf(same)[0]!.windows).toBeUndefined();
     expect(openPart(roundsOf(same)[0]!, 1050)).toEqual({ name: "G", closesAt: 1299 });
+  });
+});
+
+describe("notOverYet: whose nominees are told about their card", () => {
+  const day = (i: number) => ({ id: `g${i}`, round: "G", opensAt: 300 + i * 100, closesAt: 399 + i * 100, nominees: 12 });
+  const all = [wild, day(0), day(1), main, { ...main, id: "bonus", showcase: true }];
+  const left = (now: number, mode = "voting") => notOverYet(all, { ...site, viewingMode: mode }, now).map((a) => a.id);
+  test("before and during their vote, not after", () => {
+    expect(left(50)).toEqual(["wild", "g0", "g1", "ally"]);
+    expect(left(350)).toEqual(["g0", "g1", "ally"]);
+    expect(left(450)).toEqual(["g1", "ally"]);
+    expect(left(1500)).toEqual(["ally"]);
+    expect(left(2500)).toEqual([]);
+  });
+  test("only in voting mode", () => {
+    expect(left(350, "locked")).toEqual([]);
+    expect(left(350, "reviewing")).toEqual([]);
   });
 });
 

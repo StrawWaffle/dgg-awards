@@ -73,6 +73,15 @@ export function shownNow<T extends Timing>(awards: T[], site: SiteTimes, now: nu
   });
 }
 
+/** The awards being voted on now or still to be, in voting mode: those whose nominees can still do something about their card. */
+export function notOverYet<T extends Timing>(awards: T[], site: SiteTimes, now: number): T[] {
+  if (site.viewingMode !== "voting") return [];
+  return awards.filter((a) => {
+    const { closesAt } = windowOf(a, site);
+    return !a.showcase && (closesAt === null || now <= closesAt);
+  });
+}
+
 /** Each round with its dates (the earliest opening and latest closing of its awards). */
 export function roundsOf(awards: Timing[]): Round[] {
   const rounds = new Map<string, Round & { windows: Window[] }>();

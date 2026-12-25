@@ -22,7 +22,7 @@ import type {
 import { SESSION_COOKIE, requireSession } from "@/server/middleware";
 import { type DggProfile, chatterName, fetchDggProfile, refreshDggProfile } from "@/server/dgg-profile";
 import { isChatterAward } from "@/lib/dgger";
-import { shownNow } from "@/lib/rounds";
+import { notOverYet } from "@/lib/rounds";
 import { envAdminWarnings, isEnvAdmin, parseEnvAdmins } from "@/server/env-admins";
 
 /** Signed-in people's own destiny.gg profiles, kept 10 minutes. */
@@ -33,11 +33,13 @@ const refreshAgain = new Map<number, number>();
 const REFRESH_MS = 10 * 60_000;
 const FAILED_MS = 60_000;
 
-/** Is this chatter on a card voters can see? Not said before the award opens: its nominees are private till then. */
+/**
+ * Is this chatter up for a DGGer vote that's open or still to come? They're told ahead of their day, so they can
+ * fix their card in time; not once it's over (StrawWaffle, 2026-12-25). Outside voting mode the lists may be drafts.
+ */
 async function onACard(name: string) {
   const config = await getConfig();
-  if (config.viewingMode === "locked") return false;
-  for (const award of shownNow(await getTimings(), config, nowS())) {
+  for (const award of notOverYet(await getTimings(), config, nowS())) {
     if (!isChatterAward(award.id)) continue;
     if ((await getCategoryNominees(award.id)).some((n) => chatterName(n.title).toLowerCase() === name.toLowerCase())) return true;
   }
