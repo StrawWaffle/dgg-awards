@@ -34,19 +34,19 @@ function rounds(ranking: string[]): Round[] {
       counts: { [x]: 38, [second]: 30, [y]: 20, [first]: 12 },
       out: first,
       winner: null,
-      note: `Everyone's first choices are counted. Yours goes to ${n(first)}. Nobody has more than half (51 of 100), so the one with the fewest goes out. In this made-up count that's ${n(first)}, to show what happens when your favourite can't win.`,
+      note: `We count everyone's first choices, and yours goes to ${n(first)}. Nobody has more than half of the 100 votes, so last place is out. We rigged this count so that's ${n(first)}, your favourite.`,
     },
     {
       counts: { [second]: 42, [x]: 38, [y]: 20 },
       out: y,
       winner: null,
-      note: `Your vote isn't wasted: it moves to your #2, ${n(second)}, along with everyone else who put ${n(first)} first. Still nobody past half, so ${n(y)} goes out.`,
+      note: `Your vote moves to your second choice, ${n(second)}, and so do the other votes ${n(first)} had. Still nobody has more than half, so ${n(y)} is out.`,
     },
     {
       counts: { [second]: 54, [x]: 46 },
       out: null,
       winner: second,
-      note: `${n(y)}'s votes move to their next choices. ${n(second)} passes half and wins, with your vote helping all the way.`,
+      note: `${n(y)}'s votes go to whoever those voters ranked next. That puts ${n(second)} over half, so ${n(second)} wins, and your vote helped.`,
     },
   ];
 }
@@ -66,15 +66,14 @@ export function RankedTutorial({ onDone }: { onDone: () => void }) {
       <div>
         <h2 className="text-3xl font-black">How ranked voting works</h2>
         <p className="mt-1 max-w-3xl font-semibold" style={muted}>
-          Some awards are ranked. Instead of one pick, you put nominees in the order you'd want them to win: your favourite
-          first, then your next, as many as the award lets you. If your favourite can't win, your vote moves to your next choice
-          instead of going to waste.
+          Some awards let you rank more than one nominee. Put your favourite first, then your second choice, and so on. If your
+          favourite gets knocked out, your vote goes to the next one on your list.
         </p>
       </div>
 
       {!counted ? (
         <>
-          <p className="font-black">Try it: rank the emotes for "Emote of the Year (practice)". Click them in order, your favourite first.</p>
+          <p className="font-black">Try it with these emotes. Click your favourite first, then your second choice.</p>
           <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
             {PRACTICE.map((p) => {
               const rank = ranking.indexOf(p.id);

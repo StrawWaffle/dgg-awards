@@ -558,8 +558,8 @@ function Ballot({
                     ? "Top 10: points for your favourites"
                     : award.ranked
                       ? award.rankLimit
-                        ? `Ranked: rank your top ${award.rankLimit}`
-                        : "Ranked: rank as many as you like"
+                        ? `Rank your top ${award.rankLimit}`
+                        : "Rank as many as you like"
                       : "Pick one"}
                 </span>
                 {mine && <span className="cozy-chip">Voted</span>}
@@ -574,8 +574,8 @@ function Ballot({
                 {award.ranked && !mine && (
                   <p className="mt-1 text-sm font-semibold" style={{ color: "var(--muted)" }}>
                     {award.nominees.some((n) => n.clip)
-                      ? "Click a clip to watch it. Rank them in order, your favourite first; press again to take one out."
-                      : "Click them in order: your favourite first. Click again to take one out."}{" "}
+                      ? "Click a clip to watch it. Rank your favourite first, then your second choice, and so on. Press again to take one out."
+                      : "Click your favourite first, then your second choice, and so on. Click again to take one out."}{" "}
                     <button type="button" className="underline" onClick={() => explain("ranked", true)}>
                       How does this work?
                     </button>
