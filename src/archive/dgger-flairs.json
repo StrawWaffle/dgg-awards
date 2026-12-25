@@ -1,0 +1,43 @@
+{
+ "until": "2026-12-24",
+ "flairs": {
+  "flair20": {"label": "Verified", "image": "https://r2cdn.destiny.gg/flairs/5db032dc72304.png"},
+  "flair127": {"label": "Blue Wave Supporter", "image": "https://r2cdn.destiny.gg/flairs/6ad2fa78d17d1.png"},
+  "flair124": {"label": "Lore Master", "image": "https://r2cdn.destiny.gg/flairs/69b8e3c2bf60d.webp"},
+  "flair34": {"label": "Conductor", "image": "https://r2cdn.destiny.gg/flairs/674d12f01b1e6.png"},
+  "flair21": {"label": "YouTube Editor", "image": "https://r2cdn.destiny.gg/flairs/61952a6b4a85b.png"},
+  "flair5": {"label": "Contributor", "image": "https://r2cdn.destiny.gg/flairs/69bb30bfadcea.webp"},
+  "flair4": {"label": "Trusted", "image": "https://r2cdn.destiny.gg/flairs/69b8e8a871fe3.png"}
+ },
+ "people": {
+  "arealhumanbean": ["flair34"],
+  "ark": ["flair21"],
+  "b44": ["flair4"],
+  "boobybrown": ["flair127"],
+  "brandon": ["flair34"],
+  "cityofquartz": ["flair127"],
+  "dividenzl": ["flair34"],
+  "elmor_fudd": ["flair4"],
+  "fritz": ["flair127", "flair5"],
+  "inkmoth": ["flair127"],
+  "kulixis": ["flair4"],
+  "lysergicacid": ["flair127"],
+  "mexijo": ["flair127"],
+  "nuddel": ["flair34"],
+  "ozma": ["flair34"],
+  "pagi": ["flair5"],
+  "picklesnathan": ["flair5"],
+  "pizza": ["flair34"],
+  "r00gle": ["flair4"],
+  "radiant": ["flair20"],
+  "rooyal": ["flair5"],
+  "sfb7": ["flair127", "flair5"],
+  "shawarmafury": ["flair5"],
+  "siffer": ["flair34"],
+  "spr1ggs": ["flair124"],
+  "strawwaffle": ["flair5"],
+  "swagy_swagerson": ["flair5"],
+  "yunidev": ["flair5"],
+  "zanzulfanten": ["flair4"]
+ }
+}

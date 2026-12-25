@@ -3,7 +3,7 @@ import { useBursts } from "@/lab/Bursts";
 import { bioOf } from "@/lib/dgger";
 import { Linked } from "@/lab/Linked";
 import { Emote } from "@/lab/Emote";
-import type { ChatYear } from "@/server/dgger-chat";
+import type { ChatYear, Flair } from "@/server/dgger-chat";
 import { sfx } from "@/lab/sfx";
 import { reducedMotion } from "@/lab/sketch";
 import { type Choice, type Ranking, type RankState, choicesLeft, crossing, current, inPlay, points } from "@/lab/rank";
@@ -1105,6 +1105,28 @@ function SideCard({ chatter, free = false }: { chatter: Chatter; free?: boolean 
   );
 }
 
+/** Their destiny.gg flairs, as icons. The name shows on hover; a click or tap writes it beside the icon. */
+function Flairs({ flairs }: { flairs: Flair[] }) {
+  const [named, setNamed] = useState<string | null>(null);
+  return (
+    <span className="flex flex-wrap items-center gap-1.5">
+      {flairs.map((f) => (
+        <button
+          key={f.label}
+          type="button"
+          className="flex cursor-pointer items-center gap-1 text-xs font-bold whitespace-nowrap"
+          title={f.label}
+          aria-label={f.label}
+          onClick={() => setNamed(named === f.label ? null : f.label)}
+        >
+          <img src={f.image} alt="" className="h-[22px] w-auto" />
+          {named === f.label && f.label}
+        </button>
+      ))}
+    </span>
+  );
+}
+
 /** Their most used emotes this year, side by side when there's room. */
 function TopEmotes({ year }: { year: ChatYear }) {
   return (
@@ -1160,6 +1182,8 @@ export function MatchCard({ chatter }: { chatter: Chatter }) {
                 Tier {tier.n}
               </span>
             )}
+            {/* `?.`: a profile the browser kept from before flairs has none. */}
+            {!!p?.chat?.flairs?.length && <Flairs flairs={p.chat.flairs} />}
           </div>
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
             {p?.photoUrl && <img src={p.photoUrl} alt="" title="Profile photo" className="h-7 w-7 rounded-full object-cover" />}
