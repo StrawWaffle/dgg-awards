@@ -1,9 +1,9 @@
 // What DGGer's nominees did in chat this year, for their cards: their most used
-// emotes, and the biggest emote wave sent their way. Counted once from the chat
-// archive (scripts/dgger-chat.py), so everyone's numbers run to the same day.
+// emotes. Counted once from the chat archive (scripts/dgger-chat.py), so
+// everyone's numbers run to the same day.
 import counts from "@/archive/dgger-2026.json";
 
-export type ChatYear = { emotes: [name: string, uses: number][]; wave: { emote: string; people: number; day: string } | null };
+export type ChatYear = { emotes: [name: string, uses: number][] };
 
 const people = counts.people as unknown as Record<string, ChatYear>;
 

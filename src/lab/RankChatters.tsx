@@ -1105,50 +1105,34 @@ function SideCard({ chatter, free = false }: { chatter: Chatter; free?: boolean 
   );
 }
 
-/** Their year in chat: most used emotes, and the biggest wave of one emote sent to them. */
-function ChatYearTiles({ year }: { year: ChatYear }) {
-  const { emotes, wave } = year;
+/** Their most used emotes this year, side by side when there's room. */
+function TopEmotes({ year }: { year: ChatYear }) {
   return (
-    <div className="grid gap-2 @sm:grid-cols-2">
-      <Tile label="Most used emotes in 2026">
-        <ol className="mt-1 space-y-1">
-          {emotes.map(([name, uses]) => (
-            <li key={name} className="flex items-center gap-2 font-semibold">
-              <span className="flex w-16 shrink-0 justify-center overflow-hidden">
-                <Emote name={name} size={0.7} title="" />
-              </span>
-              <span className="min-w-0 truncate">{name}</span>
-              <span className="ml-auto tabular-nums" style={{ color: "var(--muted)" }}>
+    <Tile label="Most used emotes in 2026">
+      <ol className="mt-1 grid gap-x-4 gap-y-1 @md:grid-cols-3">
+        {year.emotes.map(([name, uses]) => (
+          <li key={name} className="flex min-w-0 items-center gap-2 font-semibold">
+            <span className="flex w-14 shrink-0 justify-center overflow-hidden">
+              <Emote name={name} size={0.7} title="" />
+            </span>
+            <span className="min-w-0 @max-md:flex @max-md:grow @max-md:justify-between @max-md:gap-2">
+              <span className="block truncate">{name}</span>
+              <span className="block text-sm tabular-nums" style={{ color: "var(--muted)" }}>
                 {uses.toLocaleString("en-US")}
               </span>
-            </li>
-          ))}
-        </ol>
-      </Tile>
-      {wave && (
-        <Tile label="Biggest emote wave">
-          <div className="mt-1 flex items-center gap-3">
-            <Emote name={wave.emote} size={1.3} title="" />
-            <div className="min-w-0">
-              <div className="truncate text-xl font-black">{wave.emote}</div>
-              <p className="text-sm font-semibold" style={{ color: "var(--muted)" }}>
-                {wave.people} chatters sent it their way within 90 seconds, on {dayText(wave.day)}
-              </p>
-            </div>
-          </div>
-        </Tile>
-      )}
-    </div>
+            </span>
+          </li>
+        ))}
+      </ol>
+    </Tile>
   );
 }
-/** "November 3", from "2026-11-03". */
-const dayText = (day: string) => new Date(`${day}T12:00:00Z`).toLocaleDateString("en-US", { month: "long", day: "numeric", timeZone: "UTC" });
 
 /**
  * A chatter's whole profile (the vote page's dialog, and picking among equals).
  * A band tinted by their team
- * (emote, name, profile link), then the same coloured tiles. The tiles go in
- * a row of three when the card is wide enough (a container query), else
+ * (emote, name, their tier as a stamp, profile link), then coloured tiles. The tiles go in
+ * a row of two when the card is wide enough (a container query), else
  * stack, so groups of equals in columns still fit.
  */
 export function MatchCard({ chatter }: { chatter: Chatter }) {
@@ -1165,7 +1149,18 @@ export function MatchCard({ chatter }: { chatter: Chatter }) {
           <Face chatter={chatter} size={2.2} />
         </div>
         <div className="min-w-0 space-y-1">
-          <div className="text-3xl font-black leading-tight [overflow-wrap:anywhere]">{chatter.name}</div>
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <span className="text-2xl font-black leading-tight @sm:text-3xl [overflow-wrap:anywhere]">{chatter.name}</span>
+            {tier && (
+              <span
+                className="-rotate-6 rounded-md border-2 px-1.5 text-xs font-black whitespace-nowrap uppercase"
+                style={{ color: ink(tier.color), borderColor: "currentColor" }}
+                title={`Tier ${tier.n} subscriber`}
+              >
+                Tier {tier.n}
+              </span>
+            )}
+          </div>
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
             {p?.photoUrl && <img src={p.photoUrl} alt="" title="Profile photo" className="h-7 w-7 rounded-full object-cover" />}
             {p?.url && (
@@ -1190,18 +1185,7 @@ export function MatchCard({ chatter }: { chatter: Chatter }) {
       )}
       {p && (
         <>
-          <div className="grid gap-2 @sm:grid-cols-3">
-            <Tile label="Subscription" color={tier?.color}>
-              {tier ? (
-                <div className="text-xl font-black" style={{ color: ink(tier.color) }}>
-                  Tier {tier.n}
-                </div>
-              ) : (
-                <div className="font-bold" style={{ color: "var(--muted)" }}>
-                  Not subscribed
-                </div>
-              )}
-            </Tile>
+          <div className="grid gap-2 @sm:grid-cols-2">
             <Tile label="Team" color={team?.color}>
               {team ? (
                 <div className="flex items-center gap-2 text-xl font-black" style={{ color: ink(team.color) }}>
@@ -1221,7 +1205,7 @@ export function MatchCard({ chatter }: { chatter: Chatter }) {
               </div>
             </Tile>
           </div>
-          {p.chat && <ChatYearTiles year={p.chat} />}
+          {p.chat && <TopEmotes year={p.chat} />}
           <Tile label="Bio">
             {bio ? (
               <p className="whitespace-pre-line font-semibold [overflow-wrap:anywhere]">{bio}</p>
