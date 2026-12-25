@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { bioOf } from "@/lab/RankChatters";
 import { useHoverMenu } from "@/lib/useHoverMenu";
 import type { Me } from "@/site/Site";
 
@@ -9,13 +10,14 @@ type Profile = {
   tier: string | null;
   team: string | null;
   memberSince: string | null;
-  bio?: string | null;
+  bio: string | null;
+  signatureSvg: string | null;
 };
 
 /**
  * Who you are, at the right of the header: your destiny.gg picture and name.
  * Hovering (or clicking, on touch) opens a menu: subscriber tier, team,
- * member since, admin or reviewer, your destiny.gg profile, updating your card (nominees), the admin page
+ * member since, what a nominee's card is missing, admin or reviewer, your destiny.gg profile, updating your card (nominees), the admin page
  * (admins) or the previews (reviewers), and signing out. Signed out, a Sign in button that brings you back to this page.
  */
 export function UserMenu({ me }: { me: Me | undefined }) {
@@ -45,6 +47,8 @@ export function UserMenu({ me }: { me: Me | undefined }) {
   }
 
   const photo = profile?.photoUrl;
+  // What a nominee's card is still missing (StrawWaffle): a number on their name, and what to do in the menu.
+  const missing = nominee && profile ? [!bioOf(profile.bio) && "bio", !profile.signatureSvg && "signature"].filter((x): x is string => !!x) : [];
 
   return (
     <div ref={box} className="relative" {...hover}>
@@ -54,10 +58,19 @@ export function UserMenu({ me }: { me: Me | undefined }) {
         onClick={() => setOpen(!open)}
         aria-expanded={open}
         aria-haspopup="menu"
-        aria-label={`Signed in as ${me.name}`}
+        aria-label={`Signed in as ${me.name}${missing.length ? `. Your nominee card has no ${missing.join(" or ")}` : ""}`}
       >
         <Avatar photo={photo} name={me.name} size={32} />
         <span className="hidden max-w-36 truncate sm:inline">{me.name}</span>
+        {missing.length > 0 && (
+          <span
+            className="absolute -top-1.5 -right-1.5 flex h-5 min-w-5 items-center justify-center rounded-full px-1 text-xs font-black tabular-nums"
+            style={{ background: "var(--coral)", color: "var(--primary-text)" }}
+            aria-hidden
+          >
+            {missing.length}
+          </span>
+        )}
       </button>
       {open && (
         <div role="menu" className="cozy-panel absolute top-full right-0 z-40 mt-2 w-64 space-y-3 p-4">
@@ -87,6 +100,15 @@ export function UserMenu({ me }: { me: Me | undefined }) {
             {profile?.tier && <span className="cozy-chip green">{profile.tier}</span>}
             {profile?.team && <span className="cozy-chip">{/^team /i.test(profile.team) ? profile.team : `Team ${profile.team}`}</span>}
           </div>
+          {missing.length > 0 && profile && (
+            <p className="rounded-xl px-3 py-2 text-sm font-semibold" style={{ background: "var(--highlight)" }}>
+              Your nominee card has no {missing.join(" or ")}. Add {missing.length > 1 ? "them" : "one"} on{" "}
+              <a className="font-bold underline" href={profile.url} target="_blank" rel="noopener noreferrer">
+                your destiny.gg profile
+              </a>
+              , then update your card below.
+            </p>
+          )}
           <div className="space-y-0.5 border-t-2 pt-2 text-sm font-bold" style={{ borderColor: "var(--panel-border)" }}>
             {profile?.url && (
               <a role="menuitem" className="cozy-row block rounded-xl px-2 py-1.5" href={profile.url} target="_blank" rel="noopener noreferrer">
