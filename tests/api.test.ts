@@ -219,6 +219,12 @@ describe("sign-in", () => {
     expect((await req("/api/me/profile")).status).toBe(401);
   });
 
+  test("updating a nominee's card is for nominees, signed in", async () => {
+    expect((await req("/api/me/profile/refresh", { method: "POST" })).status).toBe(401);
+    const res = await req("/api/me/profile/refresh", { method: "POST" }, await signIn("NotANominee"));
+    expect(res.status).toBe(403);
+  });
+
   test("tampered session is rejected", async () => {
     const jar = await signIn("Mallory");
     const [msg] = decodeURIComponent(jar.get("session")!).split(".");

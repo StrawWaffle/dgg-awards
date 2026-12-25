@@ -100,8 +100,9 @@ export const publicRoutes = new Hono<SessionEnv>()
     if (!name || !DGG_NAME.test(name)) return c.body(null, 404);
     try {
       const profile = await cachedDggProfile(name);
-      // Kept by the browser for an hour, so coming back to the vote is instant.
-      if (profile) c.header("Cache-Control", "public, max-age=3600");
+      // Kept by the browser for five minutes: coming back to the vote is instant, and an
+      // update by the chatter (POST /api/me/profile/refresh) reaches voters soon.
+      if (profile) c.header("Cache-Control", "public, max-age=300");
       return profile ? c.json({ ...profile, wrappedUrl: wrappedUrl(name), chat: chatYear(name) }, 200) : c.body(null, 404);
     } catch (error) {
       console.error(error);

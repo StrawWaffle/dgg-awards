@@ -9,23 +9,29 @@ type Profile = {
   tier: string | null;
   team: string | null;
   memberSince: string | null;
+  bio?: string | null;
 };
 
 /**
  * Who you are, at the right of the header: your destiny.gg picture and name.
  * Hovering (or clicking, on touch) opens a menu: subscriber tier, team,
- * member since, admin or reviewer, your destiny.gg profile, the admin page
+ * member since, admin or reviewer, your destiny.gg profile, updating your card (nominees), the admin page
  * (admins) or the previews (reviewers), and signing out. Signed out, a Sign in button that brings you back to this page.
  */
 export function UserMenu({ me }: { me: Me | undefined }) {
   const [profile, setProfile] = useState<Profile | null>(null);
+  /** On a card voters can see: they can bring it up to date. */
+  const [nominee, setNominee] = useState(false);
   const { open, setOpen, box, hover } = useHoverMenu();
 
   useEffect(() => {
     if (!me) return;
     fetch("/api/me/profile")
       .then((r) => (r.ok ? r.json() : { profile: null }))
-      .then((d) => setProfile(d.profile))
+      .then((d) => {
+        setProfile(d.profile);
+        setNominee(!!d.nominee);
+      })
       .catch(() => {});
   }, [me]);
 
@@ -87,6 +93,7 @@ export function UserMenu({ me }: { me: Me | undefined }) {
                 Your destiny.gg profile ↗
               </a>
             )}
+            {nominee && <UpdateCard onProfile={setProfile} />}
             {me.admin && (
               <a role="menuitem" className="cozy-row block rounded-xl px-2 py-1.5" href="/admin">
                 Admin page
@@ -105,6 +112,36 @@ export function UserMenu({ me }: { me: Me | undefined }) {
           </div>
         </div>
       )}
+    </div>
+  );
+}
+
+/** For a nominee: pull their destiny.gg profile again now, after changing the bio there, say. */
+function UpdateCard({ onProfile }: { onProfile: (p: Profile) => void }) {
+  const [state, setState] = useState<"idle" | "busy" | "done">("idle");
+  const [error, setError] = useState("");
+  const update = async () => {
+    setState("busy");
+    setError("");
+    const res = await fetch("/api/me/profile/refresh", { method: "POST" }).catch(() => null);
+    if (res?.ok) {
+      onProfile((await res.json()).profile);
+      setState("done");
+      return;
+    }
+    // Our own answers are plain text; a page of HTML is the server restarting.
+    const text = res?.headers.get("content-type")?.startsWith("text/plain") ? await res.text() : "";
+    setError(text || "That didn't work. Try again in a moment.");
+    setState("idle");
+  };
+  return (
+    <div>
+      <button role="menuitem" type="button" className="cozy-row block w-full rounded-xl px-2 py-1.5 text-left" disabled={state === "busy"} onClick={() => void update()}>
+        {state === "busy" ? "Updating…" : "Update my nominee card"}
+      </button>
+      <p className="px-2 text-xs font-semibold" style={{ color: error ? "var(--coral-ink)" : "var(--muted)" }} role="status">
+        {error || (state === "done" ? "Updated. Voters see it within 5 minutes." : "Pulls your bio, picture, team and signature from destiny.gg.")}
+      </p>
     </div>
   );
 }

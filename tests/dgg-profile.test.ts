@@ -1,7 +1,7 @@
 // The destiny.gg profile parser, against a made-up page with the same
 // structure as destiny.gg/u/<name> (no real profile is stored here).
-import { describe, expect, test } from "bun:test";
-import { parseDggProfile, rebuildSignature } from "@/server/dgg-profile";
+import { afterEach, describe, expect, setSystemTime, test } from "bun:test";
+import { type DggProfile, cachedDggProfile, parseDggProfile, rebuildSignature, refreshDggProfile } from "@/server/dgg-profile";
 
 const card = (signature: string) => `
 <main class="wrapper public-profile">
@@ -88,5 +88,40 @@ describe("rebuildSignature", () => {
   test("no usable paths means no signature", () => {
     const svg = `<svg class="id-card__signature-image" viewBox="0 0 10 10"><path d="javascript:x" /></svg>`;
     expect(rebuildSignature(card(svg))).toBeNull();
+  });
+});
+
+describe("kept profiles", () => {
+  const as = (bio: string) => async () => ({ name: "x", bio }) as DggProfile;
+  const down = async () => {
+    throw new Error("destiny.gg answered 503");
+  };
+  afterEach(() => void setSystemTime());
+
+  test("kept for hours, until the chatter updates it", async () => {
+    expect((await cachedDggProfile("Keeper", as("old")))?.bio).toBe("old");
+    expect((await cachedDggProfile("keeper", as("new")))?.bio).toBe("old");
+    expect((await refreshDggProfile("Keeper", as("new")))?.bio).toBe("new");
+    expect((await cachedDggProfile("Keeper", down))?.bio).toBe("new");
+  });
+  test("a failed or empty update leaves the kept one", async () => {
+    await cachedDggProfile("Safe", as("good"));
+    expect(refreshDggProfile("Safe", down)).rejects.toThrow("503");
+    expect(await refreshDggProfile("Safe", async () => null)).toBeNull();
+    expect((await cachedDggProfile("Safe", down))?.bio).toBe("good");
+  });
+  test("with destiny.gg down, an old copy is used, and asked for again after five minutes", async () => {
+    const t = Date.now();
+    await cachedDggProfile("Stale", as("old"));
+    setSystemTime(new Date(t + 7 * 3600_000));
+    expect((await cachedDggProfile("Stale", down))?.bio).toBe("old");
+    expect((await cachedDggProfile("Stale", as("new")))?.bio).toBe("old");
+    setSystemTime(new Date(t + 7 * 3600_000 + 6 * 60_000));
+    expect((await cachedDggProfile("Stale", as("new")))?.bio).toBe("new");
+  });
+  test("with no copy, the failure shows, and isn't kept", async () => {
+    expect(cachedDggProfile("Nobody", down)).rejects.toThrow("503");
+    await Bun.sleep(1);
+    expect((await cachedDggProfile("Nobody", as("back")))?.bio).toBe("back");
   });
 });

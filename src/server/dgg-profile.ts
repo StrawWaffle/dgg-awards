@@ -48,15 +48,34 @@ const CACHE_MS = 6 * 3600 * 1000;
 /**
  * `fetchDggProfile`, kept for six hours per name: voters all see the same
  * cards, so destiny.gg is asked once per chatter, not once per voter. A
- * failed fetch isn't kept.
+ * failed fetch isn't kept; when there's an older copy, that's used instead,
+ * and destiny.gg is asked again after a while.
  */
-export function cachedDggProfile(name: string): Promise<DggProfile | null> {
+export function cachedDggProfile(name: string, load = fetchDggProfile): Promise<DggProfile | null> {
   const key = name.toLowerCase();
   const hit = cache.get(key);
   if (hit && Date.now() - hit.at < CACHE_MS) return hit.profile;
-  const profile = fetchDggProfile(name);
+  const profile = load(name).catch((error) => {
+    if (!hit) {
+      cache.delete(key);
+      throw error;
+    }
+    console.error(error);
+    cache.set(key, { at: Date.now() - CACHE_MS + RETRY_MS, profile: hit.profile });
+    return hit.profile;
+  });
   cache.set(key, { at: Date.now(), profile });
-  profile.catch(() => cache.delete(key));
+  return profile;
+}
+const RETRY_MS = 5 * 60_000;
+
+/**
+ * Ask destiny.gg again now, for the chatter themselves (the account menu).
+ * Only a profile that came through replaces the kept one.
+ */
+export async function refreshDggProfile(name: string, load = fetchDggProfile): Promise<DggProfile | null> {
+  const profile = await load(name);
+  if (profile) cache.set(name.toLowerCase(), { at: Date.now(), profile: Promise.resolve(profile) });
   return profile;
 }
 
