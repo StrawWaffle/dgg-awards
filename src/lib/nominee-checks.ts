@@ -9,6 +9,7 @@ import {
   longVideoTypes,
   videoLinkTypes,
 } from "@/lib/links";
+import { menuLayout } from "@/lib/menu-layout";
 
 /** Clips longer than this get a warning ("every clip is a minute long"). */
 export const MAX_CLIP_SECONDS = 60;
@@ -40,6 +41,8 @@ export type CategoryInput = {
   askDates?: boolean;
   /** Its nominees are chatters (DGGer): their card is their destiny.gg profile. */
   chatters?: boolean;
+  /** Shown at the end, not voted on: the big screen has no menu of its nominees. */
+  showcase?: boolean;
   options: NomineeInput[];
 };
 
@@ -56,6 +59,7 @@ export type IssueCode =
   | "clip-not-video"
   | "long-clip"
   | "missing-description"
+  | "long-description"
   | "untrimmed-drive"
   | "duplicate-title";
 
@@ -201,10 +205,28 @@ export function duplicateTitles(categories: CategoryInput[]): Issue[] {
   return issues;
 }
 
+/** Descriptions the big screen cuts off (rinlux, 2026-12-25). The voting page shows them whole. */
+function longDescriptions(c: CategoryInput): Issue[] {
+  const { fits } = menuLayout(c.options.length);
+  if (fits === null || c.chatters || c.showcase) return [];
+  return c.options.flatMap((o) => {
+    const length = o.description.trim().length;
+    if (length <= fits) return [];
+    return {
+      code: "long-description" as const,
+      severity: "warning" as const,
+      categoryId: c.id,
+      nomineeId: o.id,
+      message: `Description is ${length} characters. The big screen cuts it off after about ${fits} in an award with ${c.options.length} nominee${c.options.length === 1 ? "" : "s"}; the voting page shows all of it.`,
+    };
+  });
+}
+
 /** Every issue in the awards. `year` is the award year, if set. */
 export function checkAwards(categories: CategoryInput[], year?: number): Issue[] {
   return [
     ...categories.flatMap((c) => c.options.flatMap((o) => checkNominee(c, o, year))),
+    ...categories.flatMap(longDescriptions),
     ...duplicateTitles(categories),
   ];
 }

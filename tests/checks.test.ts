@@ -129,3 +129,17 @@ test("1:35:04: near-identical titles across categories", () => {
     "duplicate-title:b/y",
   ]);
 });
+
+test("a description the big screen would cut is warned about, by how many nominees share the screen", () => {
+  const long = (nominees: number, length: number, more = {}) =>
+    checkAwards([{ id: "a", title: "A", ...more, options: Array.from({ length: nominees }, (_, i) => ({ ...good, id: `${i}`, title: `N${i}`, description: i ? "Short." : "x".repeat(length) })) }], 2025).map((i) => `${i.code}:${i.nomineeId}`);
+  expect(long(8, 55)).toEqual([]);
+  expect(long(8, 56)).toEqual(["long-description:0"]);
+  expect(long(6, 80)).toEqual([]);
+  expect(long(6, 81)).toEqual(["long-description:0"]);
+  expect(long(9, 23)).toEqual(["long-description:0"]);
+  // A list of names shows no descriptions, a showcase has no menu, and chatters get one warning only.
+  expect(long(25, 300)).toEqual([]);
+  expect(long(8, 300, { showcase: true })).toEqual([]);
+  expect(long(8, 300, { chatters: true })).toEqual([]);
+});

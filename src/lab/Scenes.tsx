@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { PlayIcon } from "@radix-ui/react-icons";
 import { type Clip, nomineeClip } from "@/lab/ClipPlayer";
+import { menuLayout } from "@/lib/menu-layout";
 import { ChatText, Emote } from "@/lab/Emote";
 import { RetryImg } from "@/lab/RetryImg";
 import { classifyLink, linkLabel } from "@/lib/links";
@@ -170,8 +171,7 @@ export function DvdMenu({ award, onPlay, keys }: { award: ShowAward; onPlay: (cl
   const anyClips = playable.some(Boolean);
   const [selected, setSelected] = useState(() => Math.max(0, playable.indexOf(true)));
   // Many nominees (the chatters) are a list of names; more than eight, small cards in two rows or so.
-  const layout = n > 24 ? "list" : n > 8 ? "small" : "cards";
-  const columns = n <= 4 ? n : n <= 6 ? 3 : 4;
+  const { layout, columns } = menuLayout(n);
   // Lists and small cards fill the width with as many columns as fit (the
   // arrow keys then go up and down by a guess at six).
   const grid = layout === "cards" ? `repeat(${columns}, minmax(0, 1fr))` : `repeat(auto-fill, minmax(${layout === "list" ? 9 : 8.5}rem, 1fr))`;
