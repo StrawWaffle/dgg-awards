@@ -51,7 +51,8 @@ function rounds(ranking: string[]): Round[] {
   ];
 }
 
-export function RankedTutorial({ onDone }: { onDone: () => void }) {
+/** `group`: before one of DGGer's groups, where the count ends with two left (src/server/advance.ts). */
+export function RankedTutorial({ group = false, onDone }: { group?: boolean; onDone: () => void }) {
   const [ranking, setRanking] = useState<string[]>([]);
   const [counted, setCounted] = useState(false);
   const toggle = (id: string) => setRanking((r) => (r.includes(id) ? r.filter((x) => x !== id) : [...r, id]));
@@ -68,6 +69,7 @@ export function RankedTutorial({ onDone }: { onDone: () => void }) {
         <p className="mt-1 max-w-3xl font-semibold" style={muted}>
           Some awards let you rank more than one nominee. Put your favourite first, then your second choice, and so on. If your
           favourite gets knocked out, your vote goes to the next one on your list.
+          {group && " In the groups, we stop when two are left, and both go to the final."}
         </p>
       </div>
 

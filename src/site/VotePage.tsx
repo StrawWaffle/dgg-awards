@@ -7,7 +7,7 @@ import { Emote } from "@/lab/Emote";
 import { RetryImg } from "@/lab/RetryImg";
 import { cssVar } from "@/lab/sketch";
 import { type Chatter, Final, MatchCard, TopTen } from "@/lab/RankChatters";
-import { isChatterAward, thanksFor } from "@/lib/dgger";
+import { DGGER, isChatterAward, thanksFor } from "@/lib/dgger";
 import { type Round, type Window, inARound, nextOpening, nextPart, votableNow, windowOf } from "@/lib/rounds";
 import { type Stage, canPreview, votingStages } from "@/lib/previews";
 import type { Places } from "@/lib/voting";
@@ -544,7 +544,7 @@ function Ballot({
 
         <section ref={box} className={`relative scroll-mt-[calc(var(--lab-header,64px)+1rem)] ${ranking ? "min-w-0" : "cozy-panel min-h-[28rem] overflow-hidden p-4 sm:p-6"}`}>
           {layer}
-          {explaining === "ranked" && <RankedTutorial onDone={() => explain("ranked", false)} />}
+          {explaining === "ranked" && <RankedTutorial group={!!award && DGGER.groups.includes(award.id)} onDone={() => explain("ranked", false)} />}
           {explaining === "points" && <PointsTutorial onDone={() => explain("points", false)} />}
           {award && !explaining && (
             <div className="space-y-5">
