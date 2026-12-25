@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useBursts } from "@/lab/Bursts";
 import { Emote } from "@/lab/Emote";
+import type { ChatYear } from "@/server/dgger-chat";
 import { sfx } from "@/lab/sfx";
 import { reducedMotion } from "@/lab/sketch";
 import { type Choice, type Ranking, type RankState, choicesLeft, crossing, current, inPlay, points } from "@/lab/rank";
@@ -23,6 +24,8 @@ type Profile = {
   signatureSvg: string | null;
   /** Their DGG Wrapped, if they've published it. */
   wrappedUrl?: string | null;
+  /** Their year in chat (src/server/dgger-chat.ts); null if they weren't counted. */
+  chat?: ChatYear | null;
 };
 /** What's saved: the order dealt, and every answer, replayed to get back to where you were. */
 type Saved = { order: string[]; steps: Step[] };
@@ -1102,6 +1105,45 @@ function SideCard({ chatter, free = false }: { chatter: Chatter; free?: boolean 
   );
 }
 
+/** Their year in chat: most used emotes, and the biggest wave of one emote sent to them. */
+function ChatYearTiles({ year }: { year: ChatYear }) {
+  const { emotes, wave } = year;
+  return (
+    <div className="grid gap-2 @sm:grid-cols-2">
+      <Tile label="Most used emotes in 2026">
+        <ol className="mt-1 space-y-1">
+          {emotes.map(([name, uses]) => (
+            <li key={name} className="flex items-center gap-2 font-semibold">
+              <span className="flex w-16 shrink-0 justify-center overflow-hidden">
+                <Emote name={name} size={0.7} title="" />
+              </span>
+              <span className="min-w-0 truncate">{name}</span>
+              <span className="ml-auto tabular-nums" style={{ color: "var(--muted)" }}>
+                {uses.toLocaleString("en-US")}
+              </span>
+            </li>
+          ))}
+        </ol>
+      </Tile>
+      {wave && (
+        <Tile label="Biggest emote wave">
+          <div className="mt-1 flex items-center gap-3">
+            <Emote name={wave.emote} size={1.3} title="" />
+            <div className="min-w-0">
+              <div className="truncate text-xl font-black">{wave.emote}</div>
+              <p className="text-sm font-semibold" style={{ color: "var(--muted)" }}>
+                {wave.people} chatters sent it their way within 90 seconds, on {dayText(wave.day)}
+              </p>
+            </div>
+          </div>
+        </Tile>
+      )}
+    </div>
+  );
+}
+/** "November 3", from "2026-11-03". */
+const dayText = (day: string) => new Date(`${day}T12:00:00Z`).toLocaleDateString("en-US", { month: "long", day: "numeric", timeZone: "UTC" });
+
 /**
  * A chatter's whole profile (the vote page's dialog, and picking among equals).
  * A band tinted by their team
@@ -1179,6 +1221,7 @@ export function MatchCard({ chatter }: { chatter: Chatter }) {
               </div>
             </Tile>
           </div>
+          {p.chat && <ChatYearTiles year={p.chat} />}
           <Tile label="Bio">
             {bio ? (
               <p className="whitespace-pre-line font-semibold [overflow-wrap:anywhere]">{bio}</p>

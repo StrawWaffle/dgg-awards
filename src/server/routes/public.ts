@@ -23,6 +23,7 @@ import { roundsOf, shownNow, votableNow } from "@/lib/rounds";
 import { isChatterAward } from "@/lib/dgger";
 import { effectiveStyle, placesToRanks, validPlaces, withEffectiveStyles } from "@/lib/voting";
 import { categoriesWithMediaUrls, withMediaUrls } from "@/server/present";
+import { chatYear } from "@/server/dgger-chat";
 import { wrappedUrl } from "@/server/wrapped";
 import { storage } from "@/server/storage";
 import { getCookie } from "hono/cookie";
@@ -101,7 +102,7 @@ export const publicRoutes = new Hono<SessionEnv>()
       const profile = await cachedDggProfile(name);
       // Kept by the browser for an hour, so coming back to the vote is instant.
       if (profile) c.header("Cache-Control", "public, max-age=3600");
-      return profile ? c.json({ ...profile, wrappedUrl: wrappedUrl(name) }, 200) : c.body(null, 404);
+      return profile ? c.json({ ...profile, wrappedUrl: wrappedUrl(name), chat: chatYear(name) }, 200) : c.body(null, 404);
     } catch (error) {
       console.error(error);
       return c.body(null, 502);
