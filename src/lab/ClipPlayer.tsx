@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { EnterFullScreenIcon, PauseIcon, PlayIcon, SpeakerLoudIcon, SpeakerOffIcon } from "@radix-ui/react-icons";
 import { type LinkType, classifyLink, embedUrl, linkAt, linkLabel } from "@/lib/links";
-import { music } from "@/lab/music";
+import { gainOf, music } from "@/lab/music";
 import { Sketch } from "@/lab/sketch";
 
 export type Clip = {
@@ -60,13 +60,24 @@ const clock = (s: number) => {
 /** How long the controls stay after the pointer stops, while playing. */
 const CONTROLS_MS = 2000;
 
+/** The clips' volume (the slider's position, 0 to 1), remembered in this browser. */
+const VOLUME_KEY = "lab.clip-volume";
+function savedVolume() {
+  try {
+    const v = Number(localStorage.getItem(VOLUME_KEY) ?? 1);
+    return v > 0 && v <= 1 ? v : 1;
+  } catch {
+    return 1;
+  }
+}
+
 /**
  * A nominee's clip in a hand-drawn frame: plays once and stops on its last
  * frame (no loop, as the 2025 stream wanted), with the full source linked at
  * the moment it starts. The music fades out while it plays.
  *
  * Its controls are our own, in the lab's look: play, a seek bar, the time,
- * sound and full screen. They show while paused or when the pointer moves.
+ * volume and full screen. They show while paused or when the pointer moves.
  * `fill` makes it fill its box's height (the big screen) instead of its width.
  */
 export function ClipPlayer(props: { clip: Clip; autoPlay?: boolean; fill?: boolean; onEnded?: () => void }) {
@@ -178,6 +189,23 @@ function VideoPlayer({
   const [time, setTime] = useState(0);
   const [duration, setDuration] = useState(0);
   const [muted, setMuted] = useState(false);
+  // The big screen always starts at full volume: what someone set while voting
+  // in the same browser mustn't make the show's clips quiet.
+  const [volume, setVolume] = useState(() => (fill ? 1 : savedVolume()));
+  useEffect(() => {
+    video.current!.volume = gainOf(volume);
+  }, [volume]);
+  // Down to 0 mutes, and keeps the last volume for "Sound on".
+  const changeVolume = (x: number) => {
+    v().muted = x === 0;
+    if (x === 0) return;
+    setVolume(x);
+    if (fill) return;
+    try {
+      localStorage.setItem(VOLUME_KEY, String(x));
+    } catch {}
+  };
+  const level = muted ? 0 : volume;
   const [awake, setAwake] = useState(true);
   const sleep = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(
@@ -266,6 +294,19 @@ function VideoPlayer({
             >
               {muted ? <SpeakerOffIcon /> : <SpeakerLoudIcon />}
             </button>
+            {/* Phones have their own volume buttons (iPhones ignore a page's), and the bar no room. */}
+            <input
+              type="range"
+              className="lab-seek w-20 shrink-0 max-sm:hidden pointer-coarse:hidden"
+              min={0}
+              max={1}
+              step={0.01}
+              value={level}
+              onChange={(e) => changeVolume(Number(e.currentTarget.value))}
+              style={{ "--done": `${level * 100}%` } as React.CSSProperties}
+              aria-label="Volume"
+              title={`Volume ${Math.round(level * 100)}%`}
+            />
             <button
               type="button"
               className="cozy-btn round h-8 w-8"

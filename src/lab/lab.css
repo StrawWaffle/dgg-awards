@@ -354,14 +354,15 @@ input[type="range"].cozy-range {
  * The base rule destiny.gg's emotes.css leaves to chat's own stylesheet: each
  * emote is a background on an inline box, sized and animated by emotes.css.
  * Resize with `zoom` or `scale`, never width or background-size, or sprite
- * sheets step out of frame (see dgg-radio's emotes.md).
+ * sheets step out of frame (see dgg-radio's emotes.md). The background repeats,
+ * as in chat: some sheets start a frame to the side and count on it (the
+ * Christmas Klappa blinked without it).
  */
 .emote {
   display: inline-block;
   position: relative;
   overflow: hidden;
   vertical-align: middle;
-  background-repeat: no-repeat;
   background-position: 0 0;
   flex: none;
 }

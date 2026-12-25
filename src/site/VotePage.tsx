@@ -616,6 +616,7 @@ function Ballot({
                       on={on}
                       mine={!!mine}
                       single={!award.ranked}
+                      buttons={award.nominees.some((x) => x.clip)}
                       onChoose={(e) => choose(e, n.id)}
                       onWatch={() => n.clip && setWatching(n.clip)}
                       profile={isChatterAward(award.id) ? chatterOf(award, n).profile : null}
@@ -739,6 +740,8 @@ const topTenKey = (awardId: string, preview: boolean) => `${preview ? "preview" 
 /**
  * One nominee on a pick or ranked award. Clicking it picks it, except when it
  * has a clip: then clicking plays the clip and a button underneath picks it.
+ * When one of an award's nominees has a clip, all of them get the button
+ * (`buttons`), so they're picked the same way (rinlux).
  */
 function NomineeCard({
   nominee: n,
@@ -746,6 +749,7 @@ function NomineeCard({
   on,
   mine,
   single,
+  buttons,
   onChoose,
   onWatch,
   profile = null,
@@ -756,6 +760,7 @@ function NomineeCard({
   on: boolean;
   mine: boolean;
   single: boolean;
+  buttons: boolean;
   onChoose: (e: React.MouseEvent) => void;
   onWatch: () => void;
   /** A chatter award: where their destiny.gg profile loads from, for the bio. */
@@ -807,17 +812,18 @@ function NomineeCard({
       </div>
       <div className="flex items-center justify-between gap-2 px-1 pt-2">
         <span className="font-extrabold leading-tight">{n.title}</span>
-        {on && single && (!clip || mine) && <span className="cozy-chip green shrink-0">{mine ? "Your vote" : "Your pick"}</span>}
+        {on && single && (!buttons || mine) && <span className="cozy-chip green shrink-0">{mine ? "Your vote" : "Your pick"}</span>}
       </div>
       {about && (
-        <p className={`px-1 pt-1 text-xs font-semibold wrap-anywhere ${n.description ? "line-clamp-2" : "line-clamp-4"}`} style={{ color: "var(--muted)" }}>
+        // A description is shown whole; a bio is cut, as their profile has all of it.
+        <p className={`px-1 pt-1 text-xs font-semibold wrap-anywhere ${n.description ? "" : "line-clamp-4"}`} style={{ color: "var(--muted)" }}>
           {about}
         </p>
       )}
     </>
   );
 
-  if (!clip) {
+  if (!buttons) {
     const card = (
       <button
         data-nominee={n.id}
@@ -847,9 +853,10 @@ function NomineeCard({
     <div data-nominee={n.id} className="flex h-full flex-col rounded-[20px] border-2 p-2" style={frame}>
       <button
         type="button"
-        onClick={onWatch}
-        className="group flex flex-1 cursor-pointer flex-col justify-start text-left"
-        aria-label={`Watch the clip of ${n.title}`}
+        onClick={clip ? onWatch : onChoose}
+        disabled={!clip && mine}
+        className="group flex flex-1 cursor-pointer flex-col justify-start text-left disabled:cursor-default"
+        aria-label={clip ? `Watch the clip of ${n.title}` : undefined}
       >
         {body}
       </button>
