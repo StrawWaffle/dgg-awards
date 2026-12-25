@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { bioOf } from "@/lab/RankChatters";
+import { bioOf } from "@/lib/dgger";
 import { useHoverMenu } from "@/lib/useHoverMenu";
 import type { Me } from "@/site/Site";
 

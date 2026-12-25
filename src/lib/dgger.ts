@@ -17,6 +17,9 @@ export const DGGER = {
 /** An award whose nominees are chatters, so the vote can show their destiny.gg profile. */
 export const isChatterAward = (id: string) => id === DGGER.wildcards || id === DGGER.final || DGGER.groups.includes(id);
 
+/** A chatter's bio on destiny.gg; its own placeholder counts as none. */
+export const bioOf = (bio: string | null | undefined) => (bio && !/^it'?s a secret/i.test(bio.trim()) ? bio : null);
+
 /** A round before the final: the wildcards or a group. The results show these under the final. */
 export const isEarlierRound = (id: string) => id === DGGER.wildcards || DGGER.groups.includes(id);
 

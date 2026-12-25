@@ -29,6 +29,8 @@ export type NomineeInput = {
   thumbnailKey?: string | null;
   /** An emote shown in place of a picture. */
   emote?: string | null;
+  /** A chatter's, shown on their card when there's no description: false when they have none, undefined when it isn't known. */
+  hasBio?: boolean;
 };
 
 export type CategoryInput = {
@@ -36,6 +38,8 @@ export type CategoryInput = {
   title: string;
   /** false: don't ask its nominees for a date (awards about people). */
   askDates?: boolean;
+  /** Its nominees are chatters (DGGer): their card is their destiny.gg profile. */
+  chatters?: boolean;
   options: NomineeInput[];
 };
 
@@ -93,7 +97,7 @@ function similarity(a: Set<string>, b: Set<string>) {
 }
 
 export function checkNominee(
-  category: Pick<CategoryInput, "id" | "askDates">,
+  category: Pick<CategoryInput, "id" | "askDates" | "chatters">,
   n: NomineeInput,
   year: number | undefined,
 ): Issue[] {
@@ -152,6 +156,17 @@ export function checkNominee(
         `Clip is ${n.clipEnd - n.clipStart}s long; keep clips under ${MAX_CLIP_SECONDS}s.`,
       );
     }
+  }
+
+  // Chatters get one warning only: nothing to read on their card (StrawWaffle, 2026-12-25).
+  if (category.chatters) {
+    const errors = issues.filter((i) => i.severity === "error");
+    issues.length = 0;
+    issues.push(...errors);
+    if (!n.description.trim() && n.hasBio === false) {
+      add("missing-description", "warning", "No description, and no bio on their destiny.gg profile to show instead.");
+    }
+    return issues;
   }
 
   if (!n.description.trim()) {

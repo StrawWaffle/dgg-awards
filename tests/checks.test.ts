@@ -93,6 +93,17 @@ describe("checkNominee", () => {
     expect(codes({ description: " " })).toEqual(["missing-description"]);
   });
 
+  test("chatters are only warned about with neither a description nor a bio; errors stay", () => {
+    const chatter = (n: Partial<NomineeInput>) =>
+      checkNominee({ id: "c", chatters: true }, { ...good, url: null, date: null, ...n }, 2025).map((i) => i.code);
+    expect(chatter({ description: "", hasBio: false })).toEqual(["missing-description"]);
+    expect(chatter({ description: "", hasBio: true })).toEqual([]);
+    expect(chatter({ description: "Written.", hasBio: false })).toEqual([]);
+    expect(chatter({ description: "", hasBio: undefined })).toEqual([]);
+    expect(chatter({ description: "", hasBio: true, url: "https://example.com/page" })).toEqual([]);
+    expect(chatter({ description: "", hasBio: false, imageId: null })).toEqual(["missing-media", "missing-description"]);
+  });
+
   test("unrecognized links are flagged, an explicit type clears it", () => {
     expect(codes({ url: "https://example.com/page" })).toEqual(["unrecognized-link"]);
   });

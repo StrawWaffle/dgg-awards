@@ -112,6 +112,9 @@ export function cachedDggProfile(name: string, load = fetchDggProfile): Promise<
   return first;
 }
 
+/** The kept profile, without asking destiny.gg; null when there's none. */
+export const keptProfile = (name: string) => kept.get(name.toLowerCase())?.profile ?? null;
+
 /** Ask destiny.gg now. Only a profile that came through replaces the kept one. */
 export async function refreshDggProfile(name: string, load = fetchDggProfile): Promise<DggProfile | null> {
   const profile = await load(name);

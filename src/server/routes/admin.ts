@@ -21,6 +21,7 @@ import {
   setSetting,
   getConfig,
   getNominee,
+  getTimings,
   getNominees,
   insertCategory,
   insertNominee,
@@ -61,8 +62,11 @@ import {
   MAX_VIDEO_UPLOAD_BYTES,
   VIDEO_EXTENSIONS,
 } from "@/server/clips";
-import { DGG_NAME, cachedDggProfile } from "@/server/dgg-profile";
+import { DGG_NAME, cachedDggProfile, chatterName, keptProfile } from "@/server/dgg-profile";
 import { categoriesWithMediaUrls } from "@/server/present";
+import { bioOf, isChatterAward } from "@/lib/dgger";
+import { notOverYet } from "@/lib/rounds";
+import { nowS } from "@/lib/util";
 import { chatYear } from "@/server/dgger-chat";
 import { wrappedUrl } from "@/server/wrapped";
 import { OPEN, isOpen } from "@/server/open-awards";
@@ -590,7 +594,17 @@ export const adminRoutes = new Hono<SessionEnv>()
   .get("/checks", async (c) => {
     const config = await getConfig();
     const year = config.awardYear ? Number(config.awardYear) : undefined;
-    return c.json(checkAwards(await getNominees({ admin: true }), year), 200);
+    // Whether a chatter has a bio only matters while their vote is open or still to come.
+    const ahead = new Set(notOverYet(await getTimings(), config, nowS()).map((a) => a.id));
+    const awards = (await getNominees({ admin: true })).map((a) => {
+      if (!isChatterAward(a.id)) return a;
+      const hasBio = (title: string) => {
+        const profile = ahead.has(a.id) ? keptProfile(chatterName(title)) : null;
+        return profile ? !!bioOf(profile.bio) : undefined;
+      };
+      return { ...a, chatters: true, options: a.options.map((o) => ({ ...o, hasBio: hasBio(o.title) })) };
+    });
+    return c.json(checkAwards(awards, year), 200);
   })
   /**
    * The admins, or with ?q= the users whose name matches. `fromEnv`: listed

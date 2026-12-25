@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useBursts } from "@/lab/Bursts";
+import { bioOf } from "@/lib/dgger";
 import { Emote } from "@/lab/Emote";
 import type { ChatYear } from "@/server/dgger-chat";
 import { sfx } from "@/lab/sfx";
@@ -836,8 +837,6 @@ const teamOf = (team: string | null) => {
   if (/^yee$/i.test(name)) return { name: "YEE", emote: "YEE", color: "var(--nick-moderator)" };
   return { name, emote: null, color: "var(--header)" };
 };
-/** destiny.gg's own placeholder bio counts as none. */
-export const bioOf = (bio: string | null | undefined) => (bio && !/^it'?s a secret/i.test(bio.trim()) ? bio : null);
 const tint = (color: string, amount: number) => `color-mix(in oklab, var(--panel), ${color} ${amount}%)`;
 
 /**
