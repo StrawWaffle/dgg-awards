@@ -6,7 +6,7 @@ import { type Clip, ClipPlayer, nomineeClip } from "@/lab/ClipPlayer";
 import { Emote } from "@/lab/Emote";
 import { RetryImg } from "@/lab/RetryImg";
 import { cssVar } from "@/lab/sketch";
-import { type Chatter, Final, MatchCard, TopTen } from "@/lab/RankChatters";
+import { type Chatter, Final, MatchCard, TopTen, bioOf, useProfile } from "@/lab/RankChatters";
 import { DGGER, isChatterAward, thanksFor } from "@/lib/dgger";
 import { type Round, type Window, inARound, nextOpening, nextPart, votableNow, windowOf } from "@/lib/rounds";
 import { type Stage, canPreview, votingStages } from "@/lib/previews";
@@ -618,6 +618,7 @@ function Ballot({
                       single={!award.ranked}
                       onChoose={(e) => choose(e, n.id)}
                       onWatch={() => n.clip && setWatching(n.clip)}
+                      profile={isChatterAward(award.id) ? chatterOf(award, n).profile : null}
                       onProfile={isChatterAward(award.id) ? () => setProfileOf(chatterOf(award, n)) : undefined}
                     />
                   );
@@ -747,6 +748,7 @@ function NomineeCard({
   single,
   onChoose,
   onWatch,
+  profile = null,
   onProfile,
 }: {
   nominee: Nominee;
@@ -756,10 +758,15 @@ function NomineeCard({
   single: boolean;
   onChoose: (e: React.MouseEvent) => void;
   onWatch: () => void;
+  /** A chatter award: where their destiny.gg profile loads from, for the bio. */
+  profile?: string | null;
   /** A chatter award: open their destiny.gg profile. */
   onProfile?: () => void;
 }) {
   const clip = !!n.clip;
+  // A chatter without a description of their own gets their destiny.gg bio (StrawWaffle, 2026-12-25).
+  const bio = bioOf(useProfile(n.description ? null : profile)?.bio);
+  const about = n.description || bio;
   const frame = {
     background: "var(--cream)",
     borderColor: on ? "var(--primary-shadow)" : "var(--panel-border)",
@@ -802,9 +809,9 @@ function NomineeCard({
         <span className="font-extrabold leading-tight">{n.title}</span>
         {on && single && (!clip || mine) && <span className="cozy-chip green shrink-0">{mine ? "Your vote" : "Your pick"}</span>}
       </div>
-      {n.description && (
-        <p className="line-clamp-2 px-1 pt-1 text-xs font-semibold" style={{ color: "var(--muted)" }}>
-          {n.description}
+      {about && (
+        <p className={`px-1 pt-1 text-xs font-semibold wrap-anywhere ${n.description ? "line-clamp-2" : "line-clamp-4"}`} style={{ color: "var(--muted)" }}>
+          {about}
         </p>
       )}
     </>
@@ -817,7 +824,7 @@ function NomineeCard({
         type="button"
         onClick={onChoose}
         disabled={mine}
-        className={`${mine ? "" : "cozy-card"} group block h-full w-full rounded-[20px] border-2 p-2 text-left active:translate-y-[3px] disabled:cursor-default`}
+        className={`${mine ? "" : "cozy-card"} group flex h-full w-full flex-col justify-start rounded-[20px] border-2 p-2 text-left active:translate-y-[3px] disabled:cursor-default`}
         style={frame}
         aria-pressed={on}
       >

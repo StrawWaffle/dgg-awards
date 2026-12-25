@@ -139,7 +139,8 @@ function usePreload(order: string[] | undefined, byId: Map<string, Chatter>) {
   }, [order, byId]);
 }
 
-function useProfile(url: string | null) {
+/** A chatter's destiny.gg profile: undefined while it loads, null for none. */
+export function useProfile(url: string | null) {
   const [p, setP] = useState<Profile | null | undefined>(undefined);
   useEffect(() => {
     let live = true;
@@ -833,7 +834,7 @@ const teamOf = (team: string | null) => {
   return { name, emote: null, color: "var(--header)" };
 };
 /** destiny.gg's own placeholder bio counts as none. */
-const bioOf = (bio: string | null | undefined) => (bio && !/^it'?s a secret/i.test(bio.trim()) ? bio : null);
+export const bioOf = (bio: string | null | undefined) => (bio && !/^it'?s a secret/i.test(bio.trim()) ? bio : null);
 const tint = (color: string, amount: number) => `color-mix(in oklab, var(--panel), ${color} ${amount}%)`;
 
 /**
