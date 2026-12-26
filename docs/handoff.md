@@ -627,7 +627,7 @@ StrawWaffle: `/vote?preview=voting` and `?preview=results` should show the new l
 - **`/vote` (`VotePage.tsx`)**, the lab's voting flow made real:
   - One award at a time, with the ballot on the side (it keeps the current award in view).
   - Pick one, or for ranked awards click in order (numbers on the cards; click again to take one out; Clear).
-  - "Cast my vote" posts to `/api/vote`. **Votes are final**, as the server allows one ballot per award, and the page says so (the demo's "you can change your votes" was wrong). Voted awards show "Your vote", with their cards locked. It starts at the first award not voted on, and has a finish screen.
+  - "Cast my vote" posts to `/api/vote`. **A pick or a ranking can be changed while its award is open** (2026-12-26, asked by a voter, rinlux agreed): "Change my vote" unlocks the cards, and the new ballot replaces the old in one transaction. The old vote stands until then. A top 10 (points) is still final once cast. Voted awards show "Your vote", with their cards locked. It starts at the first award not voted on, and has a finish screen.
   - Signed out: a banner and "Sign in to vote", returning to `/vote`.
   - Outside voting: "Voting opens …", "Voting has closed" or "the results are out". The check matches the server's: voting mode, between both dates.
   - **Admins always get a preview** when voting isn't open, or with `?preview=voting`. It loads nominees from `/api/admin/nominees`, so it works while locked, and nothing is saved.

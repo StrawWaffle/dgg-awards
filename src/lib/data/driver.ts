@@ -215,7 +215,8 @@ export async function getCategoryForVoting(id: string) {
 }
 
 /**
- * Store one ballot: each choice with its rank (one, rank 1, for a single
+ * Store one ballot, in place of the voter's earlier one if there is one (votes
+ * can be changed until voting closes): each choice with its rank (one, rank 1, for a single
  * pick; 1, 2, 3… for ranked; places shared by equals for points). The first
  * ballot in a category also pins its voting style, so changing the site
  * default later can't change how its votes are counted.
@@ -228,6 +229,9 @@ export async function insertBallot(
 ) {
   const at = new Date();
   db.transaction((tx) => {
+    tx.delete(schema.votesTable)
+      .where(and(eq(schema.votesTable.uid, session.uid), eq(schema.votesTable.categoryId, categoryId)))
+      .run();
     tx.insert(schema.votesTable)
       .values(
         choices.map(({ id: optionId, rank }) => ({

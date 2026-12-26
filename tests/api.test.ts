@@ -260,14 +260,15 @@ describe("voting", () => {
     expect((await req("/api/vote")).status).toBe(401);
   });
 
-  test("a vote is stored once per category", async () => {
+  // The vote counts further down check that this leaves one vote, and everyone else's.
+  test("a new vote replaces the old one", async () => {
     const jar = await signIn("Voter1");
+    expect((await vote(jar, { category_id: "ally", nominee_id: "foodshops" })).status).toBe(200);
     expect((await vote(jar, { category_id: "ally", nominee_id: "zee" })).status).toBe(200);
-    const again = await vote(jar, { category_id: "ally", nominee_id: "foodshops" });
-    expect(again.status).toBe(400);
-    expect(await again.text()).toBe("You have already voted for this category.");
-    const mine = await req("/api/vote", {}, jar);
-    expect(await mine.json()).toEqual({ ally: "zee" });
+    // A refused change leaves the vote as it was.
+    expect((await vote(jar, { category_id: "ally", nominee_id: "nobody" })).status).toBe(400);
+    expect(await (await req("/api/vote/ballots", {}, jar)).json()).toEqual({ ally: ["zee"] });
+    expect(await (await req("/api/vote", {}, jar)).json()).toEqual({ ally: "zee" });
   });
 
   test("missing fields are rejected", async () => {
@@ -1009,7 +1010,9 @@ describe("admin", () => {
       expect((await ballot(jar, { category_id: "rankedcat", ranking })).status).toBe(200);
     }
     const again = await ballot(v1, { category_id: "rankedcat", ranking: ["c"] });
-    expect(again.status).toBe(400);
+    expect(again.status).toBe(200);
+    expect(await (await req("/api/vote/ballots", {}, v1)).json()).toEqual({ rankedcat: ["c"] });
+    expect((await ballot(v1, { category_id: "rankedcat", ranking: ["a", "b"] })).status).toBe(200);
     expect(await (await req("/api/vote/ballots", {}, v1)).json()).toEqual({ rankedcat: ["a", "b"] });
     expect(await (await req("/api/vote", {}, v1)).json()).toEqual({ rankedcat: "a" });
 

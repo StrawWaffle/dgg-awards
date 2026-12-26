@@ -149,7 +149,9 @@ export const publicRoutes = new Hono<SessionEnv>()
         return c.body(null, 400);
       }
 
-      if (await userVoteExists(session.uid, body.category_id)) {
+      // A pick or a ranking can be changed while the award is open (rinlux,
+      // 2026-12-26): the new ballot replaces the old. A top 10 is final once cast.
+      if (style === "points" && (await userVoteExists(session.uid, body.category_id))) {
         return c.text("You have already voted for this category.", 400);
       }
       await insertBallot(session, body.category_id, style, rows);

@@ -46,7 +46,7 @@ export async function getVoteResults(preview = false) {
   );
 }
 
-/** Fire the vote. A refused vote (already voted, voting closed) is ignored, as before. */
+/** Fire the vote. A refused vote (voting closed) is ignored, as before. */
 export async function submitVote(categoryId: string, nomineeId: string) {
   await client.api.vote.$post({
     json: { category_id: categoryId, nominee_id: nomineeId },

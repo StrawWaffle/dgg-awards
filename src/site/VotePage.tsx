@@ -79,8 +79,9 @@ async function postVote(body: object, signedIn: boolean, failed: string) {
 /**
  * The voting page: one award at a time, with the ballot on the side. Pick one
  * nominee, rank several for ranked awards, or make a top 10 for points awards
- * (swipe through everyone, then compare the finalists), then cast the vote: it's final
- * (the server takes one ballot per award). Emotes react: Klappa on a pick and
+ * (swipe through everyone, then compare the finalists). A pick or a ranking can be
+ * changed while the award is open (the new ballot replaces the old); a top 10 is
+ * final once cast. Emotes react: Klappa on a pick and
  * a cast, Skip on a skip, a cheer at the end.
  *
  * Voting happens only while it's open (Settings: voting mode and dates) and
@@ -260,7 +261,7 @@ function Ballot({
   // Start at the first award not voted on yet.
   const [step, setStep] = useState(() => Math.max(0, awards.findIndex((a) => !voted[a.id])));
   // Picks not saved yet, kept in this browser until they are (rinlux: saved
-  // when you move on, then final), so a closed tab or signing in loses nothing.
+  // when you move on), so a closed tab or signing in loses nothing.
   const picksKey = `${preview ? "preview" : "vote"}.picks`;
   const [picks, setPicksState] = useState<Record<string, string[]>>(() => {
     try {
@@ -304,11 +305,15 @@ function Ballot({
 
   const done = step >= awards.length;
   const award = awards[step];
-  const mine = award ? voted[award.id] : undefined;
+  const saved = award ? voted[award.id] : undefined;
+  /** Changing a vote already saved: it stands until the new picks are saved. */
+  const [changing, setChanging] = useState(false);
+  // The vote as saved, shown locked; not while it's being changed.
+  const mine = changing ? undefined : saved;
   const chosen = award ? (mine ?? picks[award.id] ?? []) : [];
   const votedCount = awards.filter((a) => voted[a.id]).length;
   // Before a ranked award or a top 10 not voted on yet, how it works, once a visit.
-  const kind = award && !mine ? (award.points ? "points" : award.ranked ? "ranked" : null) : null;
+  const kind = award && !saved ? (award.points ? "points" : award.ranked ? "ranked" : null) : null;
   const explaining = kind !== null && !explained.has(kind) ? kind : null;
   const explain = (k: "ranked" | "points", on: boolean) =>
     setExplained((s) => {
@@ -348,8 +353,23 @@ function Ballot({
     if (r.top < box.top || r.bottom > box.bottom) el.scrollTo({ top: el.scrollTop + (r.top - box.top) - box.height / 3, behavior: "smooth" });
   }, [step, done]);
 
+  /** Start changing this award's saved vote, from the picks as they are. */
+  const change = () => {
+    if (!award || !saved) return;
+    setPicks({ ...picks, [award.id]: saved });
+    setChanging(true);
+  };
+  /** Stop changing it: the saved vote stays. */
+  const keep = () => {
+    if (!award) return;
+    const { [award.id]: _, ...rest } = picks;
+    setPicks(rest);
+    setError(null);
+    setChanging(false);
+  };
   const moveTo = (i: number) => {
     setError(null);
+    setChanging(false);
     setStep(i);
     box.current?.scrollIntoView({ block: "start", behavior: "smooth" });
   };
@@ -373,7 +393,10 @@ function Ballot({
     const leaving = award && !mine && !award.points ? (picks[award.id] ?? []) : [];
     // Where the click was, read now: after the save the event's target is gone.
     const at = e ? originOf(e, box.current) : null;
-    if (leaving.length && (me || preview)) {
+    // A change that changes nothing, or takes everything out, leaves the saved vote as it is.
+    if (changing && (leaving.length === 0 || leaving.join() === saved?.join())) {
+      keep();
+    } else if (leaving.length && (me || preview)) {
       setCasting(true);
       try {
         await save(award!, leaving);
@@ -563,7 +586,7 @@ function Ballot({
                         : "Rank as many as you like"
                       : "Pick one"}
                 </span>
-                {mine && <span className="cozy-chip">Voted</span>}
+                {saved && <span className="cozy-chip">{changing ? "Changing your vote" : "Voted"}</span>}
               </div>
               <div className={ranking ? "hidden" : ""}>
                 <h2 className="text-3xl font-black">{award.title}</h2>
@@ -572,14 +595,27 @@ function Ballot({
                     {award.description}
                   </p>
                 )}
+                {/* Up here, not under the cards, so a voter coming back sees it. */}
+                {mine && !award.points && (
+                  <div className="mt-2 flex flex-wrap items-center gap-3">
+                    <button type="button" className="cozy-btn" onClick={change}>
+                      Change my vote
+                    </button>
+                    <span className="text-sm font-semibold" style={{ color: "var(--muted)" }}>
+                      Your vote is saved. You can change it until voting closes.
+                    </span>
+                  </div>
+                )}
                 {award.ranked && !mine && (
                   <p className="mt-1 text-sm font-semibold" style={{ color: "var(--muted)" }}>
                     {award.nominees.some((n) => n.clip)
                       ? "Click a clip to watch it. Rank your favourite first, then your second choice, and so on. Press again to take one out."
                       : "Click your favourite first, then your second choice, and so on. Click again to take one out."}{" "}
-                    <button type="button" className="underline" onClick={() => explain("ranked", true)}>
-                      How does this work?
-                    </button>
+                    {!changing && (
+                      <button type="button" className="underline" onClick={() => explain("ranked", true)}>
+                        How does this work?
+                      </button>
+                    )}
                   </p>
                 )}
               </div>
@@ -636,15 +672,20 @@ function Ballot({
                 )}
                 <button
                   type="button"
-                  className={`cozy-btn ${mine || chosen.length > 0 ? "primary" : ""}`}
+                  className={`cozy-btn ${saved || chosen.length > 0 ? "primary" : ""}`}
                   disabled={casting}
                   onClick={(e) => {
-                    if (!mine && chosen.length === 0) fire("Skip", ...originOf(e, box.current), 3);
+                    if (!saved && chosen.length === 0) fire("Skip", ...originOf(e, box.current), 3);
                     void go(step + 1, e);
                   }}
                 >
-                  {casting ? "Saving…" : mine || chosen.length > 0 ? (step + 1 < awards.length ? "Next award →" : "Finish →") : "Skip for now"}
+                  {casting ? "Saving…" : saved || chosen.length > 0 ? (step + 1 < awards.length ? "Next award →" : "Finish →") : "Skip for now"}
                 </button>
+                {changing && (
+                  <button type="button" className="cozy-btn" disabled={casting} onClick={keep}>
+                    Keep my old vote
+                  </button>
+                )}
                 {!mine && !award.points && !me && !preview && (
                   <a className="cozy-btn primary" href="/signin?next=/vote">
                     Sign in to vote
@@ -652,9 +693,13 @@ function Ballot({
                 )}
                 {!mine && !award.points && (
                   <span className="text-sm font-semibold" style={{ color: "var(--muted)" }}>
-                    {me || preview
-                      ? "Your picks are saved when you move on. After that they can't be changed."
-                      : "Your picks are kept in this browser until you sign in."}
+                    {changing
+                      ? chosen.length > 0
+                        ? "Your new picks replace your old vote when you move on."
+                        : "Nothing picked: your old vote stays."
+                      : me || preview
+                        ? "Your picks are saved when you move on. You can change them until voting closes."
+                        : "Your picks are kept in this browser until you sign in."}
                   </span>
                 )}
               </div>
@@ -699,7 +744,7 @@ function Ballot({
                           </span>
                         </span>
                         <span className={`cozy-chip ${saved ? "green" : picked?.length ? "coral" : ""}`}>
-                          {saved ? "Saved" : picked?.length ? "Not saved yet" : "Fill in"}
+                          {saved ? (a.points ? "Saved" : "Saved · change") : picked?.length ? "Not saved yet" : "Fill in"}
                         </span>
                       </button>
                     </li>
@@ -718,7 +763,7 @@ function Ballot({
                     </a>
                   )}
                   <span className="text-sm font-semibold" style={{ color: "var(--muted)" }}>
-                    Once submitted, votes can't be changed.
+                    You can still change them until voting closes.
                   </span>
                 </div>
               )}
@@ -936,7 +981,7 @@ function PointsBallot({
             </a>
           )}
           <span className="text-sm font-semibold" style={{ color: "var(--muted)" }}>
-            Votes are final. Not happy with it? Step back, or start over, before you cast.
+            A top 10 is final once cast. Not happy with it? Step back, or start over, before you cast.
           </span>
         </div>
       )}
