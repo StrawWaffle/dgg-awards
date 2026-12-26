@@ -308,9 +308,10 @@ function Ballot({
   const saved = award ? voted[award.id] : undefined;
   /** Changing a vote already saved: it stands until the new picks are saved. */
   const [changing, setChanging] = useState(false);
-  // The vote as saved, shown locked; not while it's being changed.
-  const mine = changing ? undefined : saved;
-  const chosen = award ? (mine ?? picks[award.id] ?? []) : [];
+  // A top 10 as cast, shown locked. Picks and rankings stay clickable: with a
+  // button to unlock them, voters didn't see how to change them (StrawWaffle, 2026-12-26).
+  const mine = award?.points ? saved : undefined;
+  const chosen = award ? ((changing ? picks[award.id] : (saved ?? picks[award.id])) ?? []) : [];
   const votedCount = awards.filter((a) => voted[a.id]).length;
   // Before a ranked award or a top 10 not voted on yet, how it works, once a visit.
   const kind = award && !saved ? (award.points ? "points" : award.ranked ? "ranked" : null) : null;
@@ -353,12 +354,12 @@ function Ballot({
     if (r.top < box.top || r.bottom > box.bottom) el.scrollTo({ top: el.scrollTop + (r.top - box.top) - box.height / 3, behavior: "smooth" });
   }, [step, done]);
 
-  /** Start changing an award's saved vote, from the picks as they are. */
-  const change = (a: Award) => {
-    const ids = voted[a.id];
-    if (!ids || a.points) return;
-    setPicks({ ...picks, [a.id]: ids });
-    setChanging(true);
+  /** This award's picks are now `ids`. On a saved vote that starts a change; back to the same picks ends it. */
+  const edit = (ids: string[]) => {
+    if (!award) return;
+    if (saved && ids.join() === saved.join()) return keep();
+    setPicks({ ...picks, [award.id]: ids });
+    setChanging(!!saved);
   };
   /** Stop changing it: the saved vote stays. */
   const keep = () => {
@@ -391,7 +392,7 @@ function Ballot({
   /** Leave for award `i` (or Finish): this award's picks are saved on the way, unless signed out. */
   const go = async (i: number, e?: React.MouseEvent) => {
     if (i === step) return;
-    const leaving = award && !mine && !award.points ? (picks[award.id] ?? []) : [];
+    const leaving = award && !award.points && (changing || !saved) ? (picks[award.id] ?? []) : [];
     // Where the click was, read now: after the save the event's target is gone.
     const at = e ? originOf(e, box.current) : null;
     // A change that changes nothing, or takes everything out, leaves the saved vote as it is.
@@ -432,16 +433,31 @@ function Ballot({
     }
   };
   const choose = (e: React.MouseEvent, id: string) => {
-    if (!award || mine) return;
+    if (!award || mine || casting) return;
     setError(null);
-    const current = picks[award.id] ?? [];
-    if (award.ranked && award.rankLimit && !current.includes(id) && current.length >= award.rankLimit) {
+    if (award.ranked && award.rankLimit && !chosen.includes(id) && chosen.length >= award.rankLimit) {
       setError(`You already have ${award.rankLimit} picks. Press one of them to take it out, then pick someone else.`);
       return;
     }
-    const next = award.ranked ? (current.includes(id) ? current.filter((x) => x !== id) : [...current, id]) : [id];
-    setPicks({ ...picks, [award.id]: next });
-    if (!current.includes(id)) fire("Klappa", ...originOf(e, box.current), award.ranked ? 3 : 6);
+    edit(award.ranked ? (chosen.includes(id) ? chosen.filter((x) => x !== id) : [...chosen, id]) : [id]);
+    if (!chosen.includes(id)) fire("Klappa", ...originOf(e, box.current), award.ranked ? 3 : 6);
+  };
+  /** Save a changed vote and stay here. */
+  const saveChange = async (e: React.MouseEvent) => {
+    if (!award || !changing || chosen.length === 0) return;
+    // Read now: after the save the event's target is gone.
+    const at = originOf(e, box.current);
+    setCasting(true);
+    setError(null);
+    try {
+      await save(award, chosen);
+      keep();
+      fire("CHEERSTINY", ...at, 6);
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setCasting(false);
+    }
   };
   const cast = async (e: React.MouseEvent, top?: Places) => {
     if (!award || (top ? top.length === 0 : chosen.length === 0)) return;
@@ -596,27 +612,23 @@ function Ballot({
                     {award.description}
                   </p>
                 )}
-                {/* Up here, not under the cards, so a voter coming back sees it. */}
-                {mine && !award.points && (
-                  <div className="mt-2 flex flex-wrap items-center gap-3">
-                    <button type="button" className="cozy-btn" onClick={() => change(award)}>
-                      Change my vote
-                    </button>
-                    <span className="text-sm font-semibold" style={{ color: "var(--muted)" }}>
-                      Your vote is saved. You can change it until voting closes.
-                    </span>
-                  </div>
+                {saved && !award.points && (
+                  <p className="mt-1 font-extrabold">
+                    {changing
+                      ? "You're changing your vote."
+                      : award.ranked
+                        ? "Your vote is saved. To change it, press one of your picks to take it out, then pick someone else."
+                        : "Your vote is saved. To change it, pick someone else."}
+                  </p>
                 )}
-                {award.ranked && !mine && (
+                {award.ranked && !saved && (
                   <p className="mt-1 text-sm font-semibold" style={{ color: "var(--muted)" }}>
                     {award.nominees.some((n) => n.clip)
                       ? "Click a clip to watch it. Rank your favourite first, then your second choice, and so on. Press again to take one out."
                       : "Click your favourite first, then your second choice, and so on. Click again to take one out."}{" "}
-                    {!changing && (
-                      <button type="button" className="underline" onClick={() => explain("ranked", true)}>
-                        How does this work?
-                      </button>
-                    )}
+                    <button type="button" className="underline" onClick={() => explain("ranked", true)}>
+                      How does this work?
+                    </button>
                   </p>
                 )}
               </div>
@@ -666,8 +678,8 @@ function Ballot({
               )}
 
               <div className="flex flex-wrap items-center gap-3">
-                {!mine && award.ranked && chosen.length > 0 && (
-                  <button type="button" className="cozy-btn" onClick={() => setPicks({ ...picks, [award.id]: [] })}>
+                {award.ranked && chosen.length > 0 && (
+                  <button type="button" className="cozy-btn" onClick={() => edit([])}>
                     Clear
                   </button>
                 )}
@@ -682,37 +694,42 @@ function Ballot({
                 >
                   {casting ? "Saving…" : saved || chosen.length > 0 ? (step + 1 < awards.length ? "Next award →" : "Finish →") : "Skip for now"}
                 </button>
-                {changing && (
-                  <button type="button" className="cozy-btn" disabled={casting} onClick={keep}>
-                    Keep my old vote
-                  </button>
-                )}
                 {!mine && !award.points && !me && !preview && (
                   <a className="cozy-btn primary" href="/signin?next=/vote">
                     Sign in to vote
                   </a>
                 )}
-                {!mine && !award.points && (
+                {!saved && !award.points && (
                   <span className="text-sm font-semibold" style={{ color: "var(--muted)" }}>
-                    {changing
-                      ? chosen.length > 0
-                        ? "Your new picks replace your old vote when you move on."
-                        : "Nothing picked: your old vote stays."
-                      : me || preview
-                        ? "Your picks are saved when you move on. You can change them until voting closes."
-                        : "Your picks are kept in this browser until you sign in."}
+                    {me || preview
+                      ? "Your picks are saved when you move on. You can change them until voting closes."
+                      : "Your picks are kept in this browser until you sign in."}
                   </span>
                 )}
               </div>
               {/* Over the page, not under the cards: with a dozen of them that's out of sight. */}
-              {error && (
-                <p
-                  role="alert"
-                  className="cozy-panel fixed bottom-4 left-1/2 z-40 w-max max-w-[calc(100vw-2rem)] -translate-x-1/2 px-5 py-3 font-semibold"
-                  style={{ color: "var(--coral-ink)" }}
+              {(error || changing) && (
+                <div
+                  className="cozy-panel fixed bottom-4 left-1/2 z-40 flex w-max max-w-[calc(100vw-2rem)] -translate-x-1/2 flex-wrap items-center gap-3 px-5 py-3 font-semibold"
+                  role="region"
+                  aria-label="Your vote"
                 >
-                  {error}
-                </p>
+                  <span role={error ? "alert" : "status"} style={error ? { color: "var(--coral-ink)" } : undefined}>
+                    {error ?? (chosen.length > 0 ? "Your new vote isn't saved yet." : "Pick someone, or your old vote stays.")}
+                  </span>
+                  {changing && (
+                    <>
+                      {chosen.length > 0 && (
+                        <button type="button" className="cozy-btn primary" disabled={casting} onClick={saveChange}>
+                          {casting ? "Saving…" : "Save my new vote"}
+                        </button>
+                      )}
+                      <button type="button" className="cozy-btn" disabled={casting} onClick={keep}>
+                        Undo
+                      </button>
+                    </>
+                  )}
+                </div>
               )}
             </div>
           )}
@@ -743,11 +760,7 @@ function Ballot({
                     <li key={a.id}>
                       <button
                         type="button"
-                        onClick={() => {
-                          void go(i);
-                          // "Saved · change": straight to changing it, cards unlocked.
-                          change(a);
-                        }}
+                        onClick={() => void go(i)}
                         className="cozy-row grid w-full grid-cols-[1fr_auto] items-center gap-3 rounded-2xl px-3 py-2 text-left"
                         style={{ background: saved ? "var(--cream)" : picked?.length ? "var(--highlight)" : undefined }}
                       >
