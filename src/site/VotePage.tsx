@@ -745,7 +745,7 @@ function Ballot({
                   <p className="font-semibold" style={{ color: "var(--muted)" }}>
                     {votedCount === awards.length
                       ? thanksFor(awards, rounds)
-                      : "Here's your ballot. Anything skipped is still open until voting closes: click it to fill it in."}
+                      : "Here's your ballot. You can still vote in anything you skipped until voting closes."}
                   </p>
                 </div>
               </div>
@@ -754,25 +754,27 @@ function Ballot({
                 {awards.map((a, i) => {
                   const saved = voted[a.id];
                   const picked = !saved ? picks[a.id] : undefined;
+                  const action = saved && a.points ? "See it" : saved || picked?.length ? "Change" : "Vote";
                   const names = (ids: string[]) =>
                     ids.map((id, n) => `${a.ranked ? `${n + 1}. ` : ""}${a.nominees.find((x) => x.id === id)?.title ?? id}`).join(a.ranked ? ", " : " · ");
                   return (
-                    <li key={a.id}>
-                      <button
-                        type="button"
-                        onClick={() => void go(i)}
-                        className="cozy-row grid w-full grid-cols-[1fr_auto] items-center gap-3 rounded-2xl px-3 py-2 text-left"
-                        style={{ background: saved ? "var(--cream)" : picked?.length ? "var(--highlight)" : undefined }}
-                      >
-                        <span className="min-w-0">
-                          <span className="block font-extrabold">{a.title}</span>
-                          <span className="block truncate text-sm font-semibold" style={{ color: "var(--muted)" }}>
-                            {saved ? names(saved) : picked?.length ? names(picked) : a.points ? "Your top 10 isn't cast yet" : "Skipped"}
-                          </span>
+                    <li
+                      key={a.id}
+                      className="grid grid-cols-[1fr_auto] items-center gap-3 rounded-2xl px-3 py-2"
+                      style={{ background: saved ? "var(--cream)" : picked?.length ? "var(--highlight)" : undefined }}
+                    >
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                          <span className="font-extrabold">{a.title}</span>
+                          {(saved || !!picked?.length) && <span className={`cozy-chip ${saved ? "green" : "coral"}`}>{saved ? "Saved" : "Not saved yet"}</span>}
+                        </div>
+                        <span className="block text-sm font-semibold wrap-anywhere" style={{ color: "var(--muted)" }}>
+                          {saved ? names(saved) : picked?.length ? names(picked) : a.points ? "Your top 10 isn't cast yet" : "Skipped"}
                         </span>
-                        <span className={`cozy-chip ${saved ? "green" : picked?.length ? "coral" : ""}`}>
-                          {saved ? (a.points ? "Saved" : "Saved · change") : picked?.length ? "Not saved yet" : "Fill in"}
-                        </span>
+                      </div>
+                      {/* A button that looks like one: a tag saying "Saved · change" didn't (StrawWaffle, 2026-12-26). */}
+                      <button type="button" className="cozy-btn pick min-w-24 justify-center" onClick={() => void go(i)} aria-label={`${action}: ${a.title}`}>
+                        {action}
                       </button>
                     </li>
                   );
