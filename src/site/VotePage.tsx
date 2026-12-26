@@ -353,10 +353,11 @@ function Ballot({
     if (r.top < box.top || r.bottom > box.bottom) el.scrollTo({ top: el.scrollTop + (r.top - box.top) - box.height / 3, behavior: "smooth" });
   }, [step, done]);
 
-  /** Start changing this award's saved vote, from the picks as they are. */
-  const change = () => {
-    if (!award || !saved) return;
-    setPicks({ ...picks, [award.id]: saved });
+  /** Start changing an award's saved vote, from the picks as they are. */
+  const change = (a: Award) => {
+    const ids = voted[a.id];
+    if (!ids || a.points) return;
+    setPicks({ ...picks, [a.id]: ids });
     setChanging(true);
   };
   /** Stop changing it: the saved vote stays. */
@@ -435,7 +436,7 @@ function Ballot({
     setError(null);
     const current = picks[award.id] ?? [];
     if (award.ranked && award.rankLimit && !current.includes(id) && current.length >= award.rankLimit) {
-      setError(`You can rank up to ${award.rankLimit}. Take one out to change your picks.`);
+      setError(`You already have ${award.rankLimit} picks. Press one of them to take it out, then pick someone else.`);
       return;
     }
     const next = award.ranked ? (current.includes(id) ? current.filter((x) => x !== id) : [...current, id]) : [id];
@@ -598,7 +599,7 @@ function Ballot({
                 {/* Up here, not under the cards, so a voter coming back sees it. */}
                 {mine && !award.points && (
                   <div className="mt-2 flex flex-wrap items-center gap-3">
-                    <button type="button" className="cozy-btn" onClick={change}>
+                    <button type="button" className="cozy-btn" onClick={() => change(award)}>
                       Change my vote
                     </button>
                     <span className="text-sm font-semibold" style={{ color: "var(--muted)" }}>
@@ -703,7 +704,16 @@ function Ballot({
                   </span>
                 )}
               </div>
-              {error && <p className="font-semibold" style={{ color: "var(--coral-ink)" }}>{error}</p>}
+              {/* Over the page, not under the cards: with a dozen of them that's out of sight. */}
+              {error && (
+                <p
+                  role="alert"
+                  className="cozy-panel fixed bottom-4 left-1/2 z-40 w-max max-w-[calc(100vw-2rem)] -translate-x-1/2 px-5 py-3 font-semibold"
+                  style={{ color: "var(--coral-ink)" }}
+                >
+                  {error}
+                </p>
+              )}
             </div>
           )}
 
@@ -733,7 +743,11 @@ function Ballot({
                     <li key={a.id}>
                       <button
                         type="button"
-                        onClick={() => void go(i)}
+                        onClick={() => {
+                          void go(i);
+                          // "Saved · change": straight to changing it, cards unlocked.
+                          change(a);
+                        }}
                         className="cozy-row grid w-full grid-cols-[1fr_auto] items-center gap-3 rounded-2xl px-3 py-2 text-left"
                         style={{ background: saved ? "var(--cream)" : picked?.length ? "var(--highlight)" : undefined }}
                       >
