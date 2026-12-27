@@ -25,6 +25,7 @@ import { effectiveStyle, placesToRanks, validPlaces, withEffectiveStyles } from 
 import { categoriesWithMediaUrls, withMediaUrls } from "@/server/present";
 import { chatYear } from "@/server/dgger-chat";
 import { wrappedUrl } from "@/server/wrapped";
+import { getRoundResults } from "@/server/round-results";
 import { storage } from "@/server/storage";
 import { getCookie } from "hono/cookie";
 import { verifyAdminSession, verifyReviewerSession } from "@/lib/auth";
@@ -172,6 +173,9 @@ export const publicRoutes = new Hono<SessionEnv>()
     if (!review) return c.body(null, 404);
     return c.json(review as typeof chat2026, 200);
   })
+
+  // DGGer's rounds that have closed, public before the reveal. Nothing else ever is (src/lib/round-results.ts).
+  .get("/api/vote/rounds", async (c) => c.json(await getRoundResults(), 200))
 
   // The tally (voters, ballots, per day): public with the results, and for
   // admins with ?preview=1.

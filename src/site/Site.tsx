@@ -1,7 +1,7 @@
 import { Fragment, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { updateReady } from "@/lib/version";
 import { fetchRetry } from "@/lib/retry";
-import { type Round, firstOpening, roundNow } from "@/lib/rounds";
+import { type Round, anyClosed, firstOpening, roundNow } from "@/lib/rounds";
 import { ChatBubbleIcon } from "@radix-ui/react-icons";
 import archive2025 from "@/archive/2025.json";
 import { EmoteBackdrop } from "@/lab/EmoteBackdrop";
@@ -296,10 +296,12 @@ export function Site() {
   // Tabs as visitors see them (at the previewed stage, in a preview): Vote
   // while voting, Results once they're out, and the page being looked at.
   // The lab isn't a tab: it's in the logo's preview menu, and has its own row.
+  // Before the reveal, Results has DGGer's rounds that have closed.
+  const roundsOut = (mode === "voting" || mode === "idle") && anyClosed(shown?.rounds ?? [], Date.now() / 1000 + (shown?.clock ?? 0));
   const tabs: { page: Page; label: string }[] = [
     { page: "home", label: "Home" },
     ...(mode === "voting" || page === "vote" ? [{ page: "vote" as Page, label: "Vote" }] : []),
-    ...(mode === "reviewing" || page === "results" ? [{ page: "results" as Page, label: "Results" }] : []),
+    ...(mode === "reviewing" || roundsOut || page === "results" ? [{ page: "results" as Page, label: "Results" }] : []),
     ...(mode === "reviewing" || page === "chat" || page === "chat-all" ? [{ page: "chat" as Page, label: "Year in chat" }] : []),
     { page: "2025", label: "2025 results" },
   ];

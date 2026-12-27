@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { useBursts } from "@/lab/Bursts";
 import { Emote } from "@/lab/Emote";
 import { Sketch } from "@/lab/sketch";
-import { type VotingStep, nextOpening, openPart, roundNow, votingSteps } from "@/lib/rounds";
+import { type VotingStep, anyClosed, nextOpening, openPart, roundNow, votingSteps } from "@/lib/rounds";
 import { siteDay, siteWeekday } from "@/lib/zoned";
 import type { SiteConfig } from "@/site/Site";
 
@@ -168,6 +168,12 @@ export function Countdown({
           <p className="flex items-center justify-center gap-3 text-xl font-bold">
             <Emote name="Klappa" size={1.1} title="" /> Voting has closed. The winners are revealed on stream.
           </p>
+        )}
+
+        {steps.length > 0 && anyClosed(rounds, now / 1000) && (
+          <a className="cozy-btn" href="/results" onClick={onResults}>
+            See the wildcard and group results
+          </a>
         )}
 
         {steps.length > 0 && <Steps steps={steps} now={now / 1000} />}

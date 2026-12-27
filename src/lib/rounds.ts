@@ -121,6 +121,9 @@ export function openPart(round: Round, now: number): { name: string; closesAt: n
   return { name: open.map((w) => w.title).join(" and "), closesAt: open[0]!.closesAt };
 }
 
+/** Whether any round, or a day of one, has closed: there are results to see before the reveal (src/lib/round-results.ts). */
+export const anyClosed = (rounds: Round[], now: number) => rounds.some((r) => now > r.closesAt || (r.windows ?? []).some((w) => now > w.closesAt));
+
 /** The part of a round that opens next: the first of these windows still to open. */
 export const nextPart = (windows: Window[] | undefined, now: number) =>
   (windows ?? []).filter((w) => w.opensAt > now).sort((a, b) => a.opensAt - b.opensAt)[0];

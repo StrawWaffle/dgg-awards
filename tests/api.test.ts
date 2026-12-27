@@ -278,6 +278,8 @@ describe("voting", () => {
 
   test("results are closed while voting", async () => {
     expect((await req("/api/vote/results")).status).toBe(401);
+    // What's out early is only DGGer's rounds: nothing here has any.
+    expect(await (await req("/api/vote/rounds")).json()).toEqual([]);
   });
 });
 

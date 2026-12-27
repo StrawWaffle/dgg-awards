@@ -163,7 +163,12 @@ function madeUpBallots(ids: string[], weights: number[], voters: number, random:
 
 export async function loadSummary(): Promise<AwardResult[]> {
   const data: any[] = await fetch("/api/vote/results?preview=1").then((r) => (r.ok ? r.json() : []));
-  return data.map((c) => ({
+  return data.map(toAwardResult);
+}
+
+/** One award from the results API, as the pages show it. */
+export function toAwardResult(c: any): AwardResult {
+  return {
     id: c.categoryId,
     title: c.categoryTitle,
     description: c.categoryDescription ?? "",
@@ -186,7 +191,7 @@ export async function loadSummary(): Promise<AwardResult[]> {
     })),
     rounds: c.runoff?.rounds ?? null,
     ...(c.showcase ? { showcase: { video: showcaseVideo(c.categoryTitle, c.video?.url, c.video?.fileUrl) } } : {}),
-  }));
+  };
 }
 
 /**
@@ -217,7 +222,7 @@ function margin(a: AwardResult): { winner: Standing; runnerUp: Standing; votes: 
 
 const votes = (n: number) => `${n.toLocaleString()} vote${n === 1 ? "" : "s"}`;
 const ballots = (n: number) => `${n.toLocaleString()} ballot${n === 1 ? "" : "s"}`;
-const pointsText = (n: number) => `${Number.isInteger(n) ? n.toLocaleString() : n.toFixed(1)} point${n === 1 ? "" : "s"}`;
+export const pointsText = (n: number) => `${Number.isInteger(n) ? n.toLocaleString() : n.toFixed(1)} point${n === 1 ? "" : "s"}`;
 /** "by 34 votes", or "by 8.1 points" when there are no counts. */
 const by = (m: { votes: number | null; points: number }) => (m.votes === null ? `${m.points.toFixed(1)} points` : votes(m.votes));
 
@@ -745,7 +750,7 @@ function EarlierRounds({ final, earlier }: { final: AwardResult; earlier: AwardR
 }
 
 /** The instant runoff, round by round: who had how many, and who went out. */
-function Runoff({ award }: { award: AwardResult }) {
+export function Runoff({ award }: { award: AwardResult }) {
   const rounds = award.rounds!;
   const name = (id: string) => award.standings.find((s) => s.id === id)?.title ?? id;
   return (

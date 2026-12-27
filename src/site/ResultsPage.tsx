@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Emote } from "@/lab/Emote";
 import { Summary, loadSimulated, loadSummary } from "@/lab/Summary";
+import { RoundResults } from "@/site/RoundResults";
 import type { Me, SiteConfig } from "@/site/Site";
 
 type Tally = { voters: number; ballots: number; days: { day: string; voters: number; ballots: number }[] };
@@ -50,6 +51,10 @@ export function ResultsPage({
   }, [config, me, published, preview, realVotes]);
 
   if (!config || me === undefined) return <div className="cozy-panel p-8">Loading…</div>;
+  // Before the reveal: DGGer's rounds that have closed, and your own votes.
+  if (!published && (config.viewingMode === "voting" || config.viewingMode === "idle")) {
+    return <RoundResults me={me} year={config.awardYear} onHome={onHome} />;
+  }
   if (!published) {
     return (
       <div className="cozy-panel mx-auto max-w-2xl space-y-4 p-8 text-center">
