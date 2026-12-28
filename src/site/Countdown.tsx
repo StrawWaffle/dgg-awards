@@ -172,7 +172,7 @@ export function Countdown({
 
         {steps.length > 0 && anyClosed(rounds, now / 1000) && (
           <a className="cozy-btn" href="/results" onClick={onResults}>
-            See the wildcard and group results
+            See who went through
           </a>
         )}
 

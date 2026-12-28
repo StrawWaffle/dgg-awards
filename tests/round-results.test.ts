@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { DGGER } from "@/lib/dgger";
-import { asGroup, closedRounds } from "@/lib/round-results";
+import { closedRounds, groupThrough } from "@/lib/round-results";
 
 const site = (viewingMode: string) => ({ viewingMode, startTime: 1000, endTime: 2000 });
 const all = [DGGER.wildcards, ...DGGER.groups, DGGER.final, "ally"];
@@ -31,25 +31,19 @@ describe("what's out before the reveal", () => {
   });
 });
 
-describe("a group's count", () => {
-  const result = (list: string[]) =>
-    ({ categoryId: "g", options: list.map((id) => ({ id, title: id, count: 0, percentage: 0, isWinner: false, payload: {} })) }) as any;
+describe("who goes through from a group", () => {
+  const through = (ids: string[], ballots: string[][]) => [...groupThrough(ids, ballots)].sort();
 
-  test("stops at two, and both go through, even when one has a majority at once", () => {
-    // a has a majority at once; b and d are out together, and d's vote goes to c.
-    const g = asGroup(result(["a", "b", "c", "d"]), [["a"], ["a"], ["a"], ["a"], ["b"], ["c"], ["d", "c"], ["c"]]);
-    expect(g.top).toEqual(["a", "c"]);
-    // Best last.
-    expect(g.options.map((o) => o.id).reverse().slice(0, 2)).toEqual(["a", "c"]);
-    expect(g.options.filter((o) => o.isWinner).map((o) => o.id).sort()).toEqual(["a", "c"]);
+  test("two, even when one has a majority at once", () => {
+    // b and d are out together, and d's vote goes to c.
+    expect(through(["a", "b", "c", "d"], [["a"], ["a"], ["a"], ["a"], ["b"], ["c"], ["d", "c"], ["c"]])).toEqual(["a", "c"]);
   });
 
-  test("everyone tied for the last place goes through", () => {
-    const g = asGroup(result(["a", "b", "c"]), [["a"], ["a"], ["b"], ["c"]]);
-    expect(g.top).toEqual(["a", "b", "c"]);
+  test("everyone tied for the last place", () => {
+    expect(through(["a", "b", "c"], [["a"], ["a"], ["b"], ["c"]])).toEqual(["a", "b", "c"]);
   });
 
-  test("no ballots, nobody through", () => {
-    expect(asGroup(result(["a", "b"]), []).top).toEqual([]);
+  test("nobody without ballots", () => {
+    expect(through(["a", "b"], [])).toEqual([]);
   });
 });

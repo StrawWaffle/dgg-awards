@@ -1,8 +1,9 @@
-// GET /api/vote/rounds: the results of DGGer's rounds that have closed
-// (src/lib/round-results.ts decides which), public before the reveal.
-import { getCategoryBallots, getCategoryNominees, getConfig, getTimings, getVotingResults } from "@/lib/data/driver";
+// GET /api/vote/rounds: who went through from DGGer's rounds that have closed
+// (src/lib/round-results.ts decides which), public before the reveal. Only
+// names and pictures leave the server, never votes or places.
+import { getCategory, getCategoryBallots, getCategoryNominees, getConfig, getTimings } from "@/lib/data/driver";
 import { DGGER, advancedTo } from "@/lib/dgger";
-import { type RoundResult, asGroup, closedRounds } from "@/lib/round-results";
+import { type RoundResult, closedRounds, groupThrough } from "@/lib/round-results";
 import { nowS } from "@/lib/util";
 import { withMediaUrls } from "@/server/present";
 
@@ -11,28 +12,35 @@ const KEEP = 60;
 let kept: { key: string; at: number; data: Promise<RoundResult[]> } | null = null;
 
 async function count(ids: string[]): Promise<RoundResult[]> {
-  const results = await getVotingResults(ids);
-  const next = [...DGGER.groups, DGGER.final];
-  const nominees = await Promise.all(next.map(async (id) => ({ id, nominees: (await getCategoryNominees(id)).map((o) => o.id) })));
-  return Promise.all(
-    results
-      .filter((r) => r.totalVotes > 0)
-      .map(async (r) => {
-        // Only this round's own nominees: the others in the next round may not be public yet.
-        const own = new Set(r.options.map((o) => o.id));
-        const moved = Object.fromEntries([...advancedTo({ id: r.categoryId }, nominees)].filter(([id]) => own.has(id)));
-        let through = moved;
-        let result = r;
-        if (DGGER.groups.includes(r.categoryId)) {
-          const ballots = [...(await getCategoryBallots(r.categoryId)).values()].map((b) => b.sort((x, y) => x.rank - y.rank).map((v) => v.id));
-          const { top, ...group } = asGroup(r, ballots);
-          result = group;
-          // The groups go to the final together, days after the first closes: until then, who will.
-          if (!nominees.find((n) => n.id === DGGER.final)!.nominees.length) through = Object.fromEntries(top.map((id) => [id, DGGER.final]));
-        }
-        return { ...result, through, options: result.options.map((o) => ({ ...o, payload: withMediaUrls(o.payload) })) };
-      }),
+  const next = await Promise.all(
+    [...DGGER.groups, DGGER.final].map(async (id) => ({ id, nominees: (await getCategoryNominees(id)).map((o) => o.id) })),
   );
+  const finalSet = next.find((n) => n.id === DGGER.final)!.nominees.length > 0;
+  const rounds = await Promise.all(
+    ids.map(async (id) => {
+      const nominees = await getCategoryNominees(id);
+      let to = advancedTo({ id }, next);
+      // The groups go to the final together, days after the first closes: until then, who will.
+      if (DGGER.groups.includes(id) && !finalSet) {
+        const ballots = [...(await getCategoryBallots(id)).values()].map((b) => b.sort((x, y) => x.rank - y.rank).map((v) => v.id));
+        to = new Map([...groupThrough(nominees.map((o) => o.id), ballots)].map((n) => [n, DGGER.final]));
+      }
+      return {
+        id,
+        title: (await getCategory(id))?.title ?? id,
+        through: nominees
+          .filter((o) => to.has(o.id))
+          .map((o) => ({
+            id: o.id,
+            title: o.title,
+            emote: o.emote ?? null,
+            image: withMediaUrls(o).thumbnailUrl ?? (o.imageId ? `/Media/${o.imageId}` : null),
+            to: to.get(o.id)!,
+          })),
+      };
+    }),
+  );
+  return rounds.filter((r) => r.through.length > 0);
 }
 
 export async function getRoundResults(now = nowS()): Promise<RoundResult[]> {

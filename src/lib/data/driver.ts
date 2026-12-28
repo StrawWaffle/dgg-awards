@@ -1071,10 +1071,8 @@ export function processVoteResults(
   });
 }
 
-/** `only`: just these awards. */
-export async function getVotingResults(only?: string[]): Promise<ResultsData> {
+export async function getVotingResults(): Promise<ResultsData> {
   const allResults = await db.query.optionsTable.findMany({
-    ...(only ? { where: inArray(schema.optionsTable.categoryId, only) } : {}),
     with: { votes: true, category: true },
   });
   // Display order: categories, then nominees within each. Hidden categories
