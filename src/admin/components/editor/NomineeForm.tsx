@@ -479,14 +479,24 @@ function ClipSection({ nominee, unsaved }: { nominee: AdminNominee; unsaved: boo
     <div>
       <Section id="nominee-clip" title="Clip" aside={nominee.clipStatus ?? "none"} boxed={false}>
         <div className="space-y-3">
-          <div className="flex flex-wrap items-center gap-3 text-sm">
-            <Button
-              onClick={() => build.mutate()}
-              disabled={unsaved || working || build.isPending}
-              title={unsaved ? "Save the clip start and end first" : undefined}
-            >
-              {nominee.clipStatus === "ready" ? "Rebuild clip" : "Build clip"}
-            </Button>
+          <p className="text-sm text-neutral-700">
+            {nominee.clipStatus === "pending" && "Waiting to start…"}
+            {nominee.clipStatus === "processing" && "Making the clip…"}
+            {nominee.clipStatus === "ready" &&
+              (nominee.clipError ? (
+                <span className="text-red-700">
+                  The new clip failed: {nominee.clipError} The previous clip is still in use.
+                </span>
+              ) : (
+                "Ready."
+              ))}
+            {nominee.clipStatus === "failed" && <span className="text-red-700">Failed: {nominee.clipError}</span>}
+            {!nominee.clipStatus &&
+              (driveFileId(nominee.url)
+                ? "No clip yet: the site plays the whole video from Google Drive. Upload the video, or mark the part to keep if its library copy is below."
+                : "No clip yet. Upload a video, or cut one from the source link.")}
+          </p>
+          <ClipUpload categoryId={nominee.categoryId} id={nominee.id} busy={working} onStarted={refresh} driveId={driveFileId(nominee.url)}>
             {(nominee.clipStatus === "ready" || nominee.clipStatus === "failed") && (
               <Button
                 variant="danger"
@@ -500,27 +510,20 @@ function ClipSection({ nominee, unsaved }: { nominee: AdminNominee; unsaved: boo
                 Remove clip
               </Button>
             )}
-            <span className="text-neutral-700">
-              {nominee.clipStatus === "pending" && "Waiting to download…"}
-              {nominee.clipStatus === "processing" && "Making the clip…"}
-              {nominee.clipStatus === "ready" &&
-                (nominee.clipError ? (
-                  <span className="text-red-700">
-                    The new clip failed: {nominee.clipError} The previous clip is still in use.
-                  </span>
-                ) : (
-                  "Ready."
-                ))}
-              {nominee.clipStatus === "failed" && <span className="text-red-700">Failed: {nominee.clipError}</span>}
-              {!nominee.clipStatus &&
-                (driveFileId(nominee.url)
-                  ? "No clip yet: the site plays the whole video from Google Drive. Mark the part to keep below (it's the library's copy) and make the clip."
-                  : "No clip yet. Set the start and end above, save, then build; or upload a video below.")}
+          </ClipUpload>
+          <div className="flex flex-wrap items-center gap-3 text-sm">
+            <Button
+              onClick={() => build.mutate()}
+              disabled={unsaved || working || build.isPending}
+              title={unsaved ? "Save the clip start and end first" : undefined}
+            >
+              {nominee.clipStatus === "ready" ? "Rebuild clip" : "Build clip"}
+            </Button>
+            <span className="text-xs text-neutral-500">
+              Cuts it from the source link, between the clip start and end above.{unsaved && " Save first."}
             </span>
-            {unsaved && <span className="text-neutral-500">Save first.</span>}
           </div>
           <ErrorText>{build.error?.message ?? removeIt.error?.message}</ErrorText>
-          <ClipUpload categoryId={nominee.categoryId} id={nominee.id} busy={working} onStarted={refresh} driveId={driveFileId(nominee.url)} />
 
           {nominee.clipUrl && (
             <div className="grid gap-4 md:grid-cols-2">

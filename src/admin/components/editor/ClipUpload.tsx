@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Button, ErrorText, inputClass } from "@/admin/components/editor/fields";
 import { libraryUrl, useLibrary } from "@/admin/components/editor/library";
 import { formatTimestamp } from "@/lib/links";
@@ -27,6 +27,7 @@ export function ClipUpload({
   busy,
   onStarted,
   driveId,
+  children,
 }: {
   categoryId: string;
   id: string;
@@ -35,6 +36,8 @@ export function ClipUpload({
   onStarted: () => void;
   /** The nominee's Google Drive video, whose library copy opens ready to mark. */
   driveId?: string | null;
+  /** More buttons beside the upload (Remove clip). */
+  children?: ReactNode;
 }) {
   const [file, setFile] = useState<File | null>(null);
   const [libraryPath, setLibraryPath] = useState<string | null>(null);
@@ -46,6 +49,7 @@ export function ClipUpload({
   const [progress, setProgress] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const video = useRef<HTMLVideoElement>(null);
+  const fileInput = useRef<HTMLInputElement>(null);
   /** Where playback stops when previewing. */
   const stopAt = useRef<number | null>(null);
 
@@ -159,12 +163,27 @@ export function ClipUpload({
   const chosen = !!file || !!libraryPath;
 
   return (
-    <div className="space-y-3 rounded border border-neutral-200 p-3">
-      <p className="text-sm font-medium">Or make it from a video you have</p>
+    <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-3 text-sm">
+        <input
+          ref={fileInput}
+          type="file"
+          accept="video/*,.mkv"
+          className="hidden"
+          onChange={(e) => {
+            const f = e.currentTarget.files?.[0];
+            // Emptied, so the same file can be picked again.
+            e.currentTarget.value = "";
+            if (f) choose(f);
+          }}
+          aria-label="Video file"
+        />
+        <Button variant={chosen ? "default" : "primary"} onClick={() => fileInput.current?.click()} disabled={progress !== null}>
+          {file ? "Pick another video…" : "Upload a video…"}
+        </Button>
         {videos.length > 0 && (
           <select
-            className={`${inputClass} w-auto max-w-md`}
+            className={`${inputClass} w-auto max-w-xs`}
             value={libraryPath ?? ""}
             disabled={progress !== null}
             onChange={(e) => pickLibrary(e.currentTarget.value)}
@@ -182,22 +201,15 @@ export function ClipUpload({
             ))}
           </select>
         )}
-        <span className="text-neutral-500">{videos.length > 0 ? "or from your computer:" : "From your computer:"}</span>
-        <input
-          type="file"
-          accept="video/*,.mkv"
-          className="text-sm"
-          disabled={progress !== null}
-          onChange={(e) => choose(e.currentTarget.files?.[0] ?? null)}
-          aria-label="Video file"
-        />
         {chosen && progress === null && <Button onClick={reset}>Cancel</Button>}
+        {children}
       </div>
-      {!chosen && (
-        <p className="text-xs text-neutral-500">
-          A computer file can be MP4, MOV, MKV or WebM, up to 95 MB. You mark the part to keep before the clip is made.
-        </p>
-      )}
+      <p className="text-xs text-neutral-500">
+        {file
+          ? `${file.name}, ${Math.max(1, Math.round(file.size / 1024 / 1024))} MB. Nothing is sent until you press "Upload and make the clip".`
+          : "A video from your computer: MP4, MOV, MKV or WebM, up to 95 MB. You can trim it here before it's sent."}
+      </p>
+      <ErrorText>{error}</ErrorText>
 
       {shownSrc && (
         <div className="grid gap-4 md:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
@@ -258,7 +270,6 @@ export function ClipUpload({
           </div>
         </div>
       )}
-      <ErrorText>{error}</ErrorText>
     </div>
   );
 }
