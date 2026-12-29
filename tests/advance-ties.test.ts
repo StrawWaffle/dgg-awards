@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { DGGER, picksWithTies } from "@/lib/dgger";
+import { DGGER, inListOrder, picksWithTies } from "@/lib/dgger";
 
 const standing = (id: string, through: string[], tied: string[], places: number) => ({
   award: { id, title: id },
@@ -41,4 +41,20 @@ describe("advancing with everyone tied at the cut", () => {
     expect(picks.every((p) => p.to === DGGER.final)).toBe(true);
     expect(picks.filter((p) => p.from === DGGER.groups[0]).map((p) => p.id)).toEqual(["a1", "a2", "a3"]);
   });
+});
+
+test("the next round lists people as their own round did, not by who won", () => {
+  const [a, b] = DGGER.groups as [string, string];
+  const to = DGGER.final;
+  const picks = [
+    { from: a, id: "winner", to },
+    { from: a, id: "second", to },
+    { from: b, id: "first", to },
+    { from: b, id: "last", to },
+  ];
+  const rounds = [
+    { id: a, nominees: ["second", "x", "winner"] },
+    { id: b, nominees: ["first", "y", "last"] },
+  ];
+  expect(inListOrder(picks, rounds).map((p) => p.id)).toEqual(["second", "winner", "first", "last"]);
 });

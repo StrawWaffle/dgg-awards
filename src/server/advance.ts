@@ -11,7 +11,7 @@
 import { getCategory, getCategoryNominees, getCategoryBallots, insertNominee } from "@/lib/data/driver";
 import { countPoints, ranksToPlaces, runoffTop } from "@/lib/voting";
 import { type Actor, record } from "@/server/history";
-import { DGGER, type Pick, picksWithTies } from "@/lib/dgger";
+import { DGGER, type Pick, inListOrder, picksWithTies } from "@/lib/dgger";
 
 export { picksWithTies };
 
@@ -153,9 +153,10 @@ export async function advance(step: AdvanceStep, picks: Pick[], actor: Actor, { 
     throw new AdvanceRefused("Each group gets exactly one wildcard.");
   }
 
+  const lists = await Promise.all(sources.map(async (id) => ({ id, nominees: (await getCategoryNominees(id)).map((o) => o.id) })));
   const added: { categoryId: string; id: string }[] = [];
   try {
-    for (const p of picks) {
+    for (const p of inListOrder(picks, lists)) {
       const source = (await getCategoryNominees(p.from)).find((o) => o.id === p.id);
       if (!source) throw new AdvanceRefused(`"${p.id}" isn't in ${p.from}.`);
       // A copy, new to the target, without the source's place in its list.

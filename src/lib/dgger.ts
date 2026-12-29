@@ -76,6 +76,17 @@ export function splitEarlierRounds<T extends { id: string }>(awards: T[]): { mai
 
 export type Pick = { from: string; id: string; to: string };
 
+/**
+ * The picks in the order their own rounds listed them. The plan has them best
+ * first, and the next round's list is public: in that order it would give
+ * away who won each group before the full results are out.
+ */
+export function inListOrder(picks: Pick[], rounds: { id: string; nominees: string[] }[]): Pick[] {
+  const at = new Map(rounds.flatMap((r) => r.nominees.map((n) => `${r.id}/${n}`)).map((key, i) => [key, i]));
+  const place = (p: Pick) => at.get(`${p.from}/${p.id}`) ?? Infinity;
+  return [...picks].sort((a, b) => (place(a) === place(b) ? 0 : place(a) - place(b)));
+}
+
 /** Shuffled copy (the wildcards' draw into the groups). */
 function shuffled<T>(list: T[]) {
   const a = [...list];
