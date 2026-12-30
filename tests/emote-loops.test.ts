@@ -34,3 +34,32 @@ test("emote loops: everything else repeats, except the play-once list", () => {
   for (const name of PLAY_ONCE) expect(LOOP_ALL).toContain(`:not(.${name})`);
   expect(LOOP_ALL).toContain("animation-iteration-count: infinite !important");
 });
+test("emote loops: a hover that only stops the emote isn't its loop", () => {
+  const css = loopSheet(`.emote.SideEye { animation: SideEye-anim 2s steps(4) 3; } .emote.SideEye:hover { animation: none; }`);
+  expect(css.trim()).toBe(LOOP_ALL);
+});
+
+test("emote loops: beside an endless animation, an intro still plays once", () => {
+  const css = loopSheet(`.emote.KYSNOW:hover { animation: FLASH ease-out 1.5s infinite, LIGHTNING steps(43) 4.5s forwards infinite, INTRO .5s ease-out 1; }`);
+  expect(css).toContain("html .emote.KYSNOW.KYSNOW.KYSNOW.KYSNOW { animation-iteration-count: infinite, infinite, 1 !important; }");
+});
+
+test("emote loops: animations that play in turn become one", () => {
+  const css = loopSheet(`
+@keyframes P-draw { 0% { width: 100px; background-position: -500px; } 100% { width: 100px; background-position: -3800px; } }
+@keyframes P-pause { 0%, 100% { background-position: -3800px; } }
+.emote.PARDNER { width: 3800px; }
+.emote.PARDNER { width: 54px; animation: P-draw 1.5s steps(33) 1, P-pause .5s 1 1.5s; }
+.emote.PARDNER:hover { animation: none; }`);
+  expect(css).toContain("html .emote.PARDNER.PARDNER { animation: chain-PARDNER 2s infinite; }");
+  expect(css).toContain("0.000% { width: 100px; background-position: -500px; animation-timing-function: steps(33); }");
+  expect(css).toContain("74.990% { width: 100px; background-position: -3800px; animation-timing-function: step-end; }");
+  // Back to its own width once the draw is over.
+  expect(css).toContain("75.000% { width: 54px; background-position: -3800px; animation-timing-function: ease; }");
+});
+
+test("emote loops: animations that overlap, or repeat, are left as they are", () => {
+  const frames = "@keyframes A { to { opacity: 0; } } @keyframes B { to { opacity: 1; } }";
+  expect(loopSheet(`${frames} .emote.X { animation: A 2s 1, B 2s 1 1s; }`).trim()).toBe(LOOP_ALL);
+  expect(loopSheet(`${frames} .emote.X { animation: A 1s 3, B 2s 1 3s; }`).trim()).toBe(LOOP_ALL);
+});
