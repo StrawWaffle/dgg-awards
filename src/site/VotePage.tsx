@@ -33,6 +33,18 @@ type Award = {
   showcase: boolean;
 };
 
+/** The ways of voting that get how-it-works steps first (VoteTutorial.tsx). */
+type Kind = "ranked" | "points";
+const PASSED_KEY = "vote.explained";
+function passedTutorials(): Kind[] {
+  try {
+    const kept = JSON.parse(localStorage.getItem(PASSED_KEY) ?? "[]");
+    return Array.isArray(kept) ? kept : [];
+  } catch {
+    return [];
+  }
+}
+
 const toAwards = (data: any[]): Award[] =>
   data
     .filter((c) => !c.hidden)
@@ -113,6 +125,8 @@ export function VotePage({
 
   const [awards, setAwards] = useState<Award[] | null | "locked">(null);
   const [voted, setVoted] = useState<Record<string, string[]>>({});
+  /** Your saved votes are in: until then the ballot would start at the wrong award, and explain what you know. */
+  const [votesIn, setVotesIn] = useState(false);
   const [ranking, setRanking] = useState(false);
   /** In a preview of a round with an award a day (DGGer's groups): which day's. */
   const [part, setPart] = useState(0);
@@ -127,11 +141,12 @@ export function VotePage({
       fetch("/api/vote/ballots")
         .then((r) => (r.ok ? r.json() : {}))
         .then(setVoted)
-        .catch(() => {});
-    }
+        .catch(() => {})
+        .finally(() => setVotesIn(true));
+    } else setVotesIn(true);
   }, [me, config, admin, preview]);
 
-  if (me === undefined || !config || awards === null) return <div className="cozy-panel p-8">Loading…</div>;
+  if (me === undefined || !config || awards === null || !votesIn) return <div className="cozy-panel p-8">Loading…</div>;
 
   // What can be voted on now, as the server decides it (src/lib/rounds.ts):
   // during a round, only its awards, on a page of their own.
@@ -291,8 +306,10 @@ function Ballot({
     // Admins (and previews) read profiles from the admin route; voters from the award's.
     profile: canPreview(me) ? `/api/admin/dgg-profile/${encodeURIComponent(n.title)}` : `/api/nominees/${encodeURIComponent(a.id)}/${encodeURIComponent(n.id)}/profile`,
   });
-  // The how-it-works steps passed this visit (VoteTutorial.tsx).
-  const [explained, setExplained] = useState<Set<"ranked" | "points">>(new Set());
+  // The how-it-works steps (VoteTutorial.tsx) already passed in this browser,
+  // and the ones a voter asked to see again.
+  const [passed, setPassed] = useState<Kind[]>(passedTutorials);
+  const [reopened, setReopened] = useState<Kind | null>(null);
   // Points ballots as cast (groups of equals), to show them back.
   const [places, setPlaces] = useState<Record<string, Places>>({});
   useEffect(() => {
@@ -313,16 +330,23 @@ function Ballot({
   const mine = award?.points ? saved : undefined;
   const chosen = award ? ((changing ? picks[award.id] : (saved ?? picks[award.id])) ?? []) : [];
   const votedCount = awards.filter((a) => voted[a.id]).length;
-  // Before a ranked award or a top 10 not voted on yet, how it works, once a visit.
-  const kind = award && !saved ? (award.points ? "points" : award.ranked ? "ranked" : null) : null;
-  const explaining = kind !== null && !explained.has(kind) ? kind : null;
-  const explain = (k: "ranked" | "points", on: boolean) =>
-    setExplained((s) => {
-      const next = new Set(s);
-      if (on) next.delete(k);
-      else next.add(k);
-      return next;
-    });
+  // Before the first ranked award and the first top 10, how it works: only for
+  // voters new to it (rinlux, 2027-01-01). A vote of that kind counts as
+  // knowing it, on any device and from DGGer's earlier rounds too.
+  const kind: Kind | null = award && !saved ? (award.points ? "points" : award.ranked ? "ranked" : null) : null;
+  const knows = (k: Kind) =>
+    passed.includes(k) ||
+    awards.some((a) => voted[a.id] && (k === "points" ? a.points : a.ranked)) ||
+    (k === "points" ? [DGGER.wildcards] : DGGER.groups).some((id) => voted[id]);
+  const explaining = kind !== null && (reopened === kind || !knows(kind)) ? kind : null;
+  const pass = (k: Kind) => {
+    const next = [...new Set([...passed, k])];
+    setPassed(next);
+    setReopened(null);
+    try {
+      localStorage.setItem(PASSED_KEY, JSON.stringify(next));
+    } catch {}
+  };
 
   // Making a top 10 takes the whole window (RankChatters.tsx), so what's around it goes: it was half a screen of notices.
   const ranking = !!award?.points && !mine && !explaining;
@@ -372,6 +396,7 @@ function Ballot({
   const moveTo = (i: number) => {
     setError(null);
     setChanging(false);
+    setReopened(null);
     setStep(i);
     box.current?.scrollIntoView({ block: "start", behavior: "smooth" });
   };
@@ -585,8 +610,8 @@ function Ballot({
 
         <section ref={box} className={`relative scroll-mt-[calc(var(--lab-header,64px)+1rem)] ${ranking ? "min-w-0" : "cozy-panel min-h-[28rem] overflow-hidden p-4 sm:p-6"}`}>
           {layer}
-          {explaining === "ranked" && <RankedTutorial group={!!award && DGGER.groups.includes(award.id)} onDone={() => explain("ranked", false)} />}
-          {explaining === "points" && <PointsTutorial onDone={() => explain("points", false)} />}
+          {explaining === "ranked" && <RankedTutorial group={!!award && DGGER.groups.includes(award.id)} onDone={() => pass("ranked")} />}
+          {explaining === "points" && <PointsTutorial onDone={() => pass("points")} />}
           {award && !explaining && (
             <div className="space-y-5">
               <div className={ranking ? "hidden" : "flex flex-wrap gap-2"}>
@@ -626,7 +651,7 @@ function Ballot({
                     {award.nominees.some((n) => n.clip)
                       ? "Click a clip to watch it. Rank your favourite first, then your second choice, and so on. Press again to take one out."
                       : "Click your favourite first, then your second choice, and so on. Click again to take one out."}{" "}
-                    <button type="button" className="underline" onClick={() => explain("ranked", true)}>
+                    <button type="button" className="underline" onClick={() => setReopened("ranked")}>
                       How does this work?
                     </button>
                   </p>
@@ -639,7 +664,7 @@ function Ballot({
                   admin={canPreview(me)}
                   preview={preview}
                   mine={mine ? (places[award.id] ?? mine.map((id) => [id])) : null}
-                  onHelp={() => explain("points", true)}
+                  onHelp={() => setReopened("points")}
                   canCast={!!me || preview}
                   casting={casting}
                   onCast={cast}

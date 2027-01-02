@@ -3,9 +3,9 @@ import { Emote } from "@/lab/Emote";
 
 /**
  * The steps before the first ranked award and the first top 10 (StrawWaffle: part
- * of the vote, not a pop-up for first-timers). Everyone passes them once per
- * visit; "Skip" goes straight to the award, and "How does this work?" on the
- * award brings them back. Nothing here is a vote.
+ * of the vote, not a pop-up). Only voters new to that way of voting get them
+ * (rinlux, 2027-01-01; `knows` in VotePage.tsx); "Skip" goes straight to the
+ * award, and "How does this work?" on the award brings them back. Nothing here is a vote.
  */
 
 const muted = { color: "var(--muted)" };
